@@ -1460,6 +1460,7 @@ function route(){cancelAuto();if(typeof FM!=='undefined'&&FM.on)closeFilm();try{
   else if(h==='review'){renderReview();$('#v-review').hidden=false;on='review'}
   else if(h==='nebosh'){renderHome();$('#v-home').hidden=false;on='nebosh'}
   else renderHub(),$('#v-hub').hidden=false;
+  {const fd=$('#fdisc');if(fd)fd.hidden=!$('#v-hub').hidden?true:false}
   $$('#nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+on));
   document.body.classList.toggle('inlesson',h.startsWith('lesson-'));if(!h.startsWith('lesson-'))$('#rbar').style.width=0;document.body.classList.remove('hidehead');scrollTo(0,0)}
 applySet();document.body.classList.toggle('paged',mq.matches&&SET.pages!==false);
