@@ -824,6 +824,15 @@ function closeSearch(){const w=$('.srwrap');if(w){w.classList.add('out');setTime
 addEventListener('keydown',e=>{if(e.key==='Escape'&&$('.srwrap'))closeSearch();if((e.key==='/'&&!/input|textarea/i.test(document.activeElement.tagName))||((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k')){e.preventDefault();openSearch()}});
 
 /* ---------- accounts (Supabase) ---------- */
+let authReady=false,gateOpen=false;
+function needsAccount(h){return !window.claude&&!window.__noauth&&h!=='home'&&!h.startsWith('access_token')&&!h.startsWith('error')}
+function gateBlocks(h){if(!needsAccount(h)||sbUser)return false;
+  try{sessionStorage.setItem('e360want',h)}catch(e){}
+  history.replaceState(null,'',location.pathname+location.search);
+  ['hub','home','unit','review','lesson'].forEach(v=>$('#v-'+v).hidden=v!=='hub');renderHub();document.body.classList.remove('inlesson');
+  if(!authReady){if(!$('.gatew')){const w=document.createElement('div');w.className='srwrap authw gatew';w.innerHTML='<div class="srbox authbox"><div class="aimg"><img src="logo-mark.png" alt=""></div><h3>One moment…</h3><p class="amut">Checking your account.</p></div>';document.body.append(w)}return true}
+  authModal('up',true);return true}
+function afterSignIn(){$$('.gatew').forEach(w=>w.remove());let want='';try{want=sessionStorage.getItem('e360want')||'';sessionStorage.removeItem('e360want')}catch(e){}if(want){closeAuth();location.hash=want}}
 const SB_URL='https://jvyguspplasdmgwpiyri.supabase.co',SB_KEY='sb_publishable_gv4DILSMKl9JaObZku-etw_cbeqVfM0';
 const AKEYS=['e360done','e360pos','e360rev','e360days','e360set'];
 let SBC=null,sbUser=null,lastSent='';
@@ -844,10 +853,10 @@ async function pullProgress(){const {data:row}=await SBC.from('progress').select
 function syncNote(){const n=$('#sync');if(n)n.textContent=sbUser?`Progress saved to your account (${sbUser.email})`:'Reading progress saved on this device. Sign in to keep it on every device.'}
 function acctUI(){const b=$('#acct');if(!b)return;b.classList.toggle('in',!!sbUser);b.title=sbUser?'Your account':'Sign in to save progress';b.setAttribute('aria-label',b.title);
   b.innerHTML=sbUser?`<span class="ava">${esc((sbUser.email||'?')[0].toUpperCase())}</span>`:'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>';syncNote()}
-function authModal(mode){closeAuth();const w=document.createElement('div');w.className='srwrap authw';
+function authModal(mode,gate){closeAuth();const w=document.createElement('div');w.className='srwrap authw'+(gate?' gatew':'');
   const signed=!!sbUser;
   w.innerHTML=signed?`<div class="srbox authbox" role="dialog" aria-label="Your account"><div class="aimg"><img src="logo-mark.png" alt=""></div><h3>Your account</h3><p class="amut">${esc(sbUser.email)}</p><p class="amut">Your chapters, place in each book and review cards are saved to this account and follow you to any device.</p><div class="arow"><button class="btn" data-auth="sync">Sync now</button><button class="btn line" data-auth="out">Sign out</button></div><button class="ax" data-auth="close" aria-label="Close">×</button></div>`
-  :`<div class="srbox authbox" role="dialog" aria-label="Sign in"><div class="aimg"><img src="logo-mark.png" alt=""></div><h3>${mode==='up'?'Create your free account':'Sign in to Exxplainer 360'}</h3><p class="amut">Save your progress and pick up where you left off on any device.</p>
+  :`<div class="srbox authbox" role="dialog" aria-label="Sign in"><div class="aimg"><img src="logo-mark.png" alt=""></div><h3>${gate?(mode==='up'?'Create a free account to start learning':'Sign in to continue'):(mode==='up'?'Create your free account':'Sign in to Exxplainer 360')}</h3><p class="amut">${gate?'Courses on Exxplainer 360 are free with an account. Your progress is saved and follows you to any device.':'Save your progress and pick up where you left off on any device.'}</p>
     <form class="aform" data-mode="${mode||'in'}"><label>Email<input type="email" name="em" autocomplete="email" required></label><label>Password<input type="password" name="pw" autocomplete="${mode==='up'?'new-password':'current-password'}" minlength="8" required></label>
     <button class="btn" type="submit">${mode==='up'?'Create account':'Sign in'}</button><p class="amsg" role="status"></p></form>
     <div class="alinks">${mode==='up'?'<button data-auth="in">I already have an account</button>':'<button data-auth="up">New here? Create an account</button><button data-auth="forgot">Forgot password?</button>'}<button data-auth="magic">Email me a sign-in link instead</button></div><button class="ax" data-auth="close" aria-label="Close">×</button></div>`;
@@ -859,8 +868,8 @@ function authModal(mode){closeAuth();const w=document.createElement('div');w.cla
     else{const {error}=await SBC.auth.signInWithPassword({email:em,password:pw});msg.textContent=error?(error.message==='Email not confirmed'?'Please open the confirmation link we emailed you first.':error.message):'Signed in.';if(!error)setTimeout(closeAuth,600)}})}
 function closeAuth(){$$('.authw').forEach(w=>w.remove())}
 async function authAction(a){
-  if(a==='close'){closeAuth();return}
-  if(a==='up'||a==='in'){authModal(a);return}
+  if(a==='close'){const g=!!$('.gatew');closeAuth();if(g)try{sessionStorage.removeItem('e360want')}catch(e){};return}
+  if(a==='up'||a==='in'){authModal(a,!!$('.gatew'));return}
   if(a==='out'){await SBC.auth.signOut();closeAuth();return}
   if(a==='sync'){await pushProgress(true);toastMsg('Progress synced');return}
   const em=$('.aform input[name=em]')?.value.trim(),msg=$('.amsg');
@@ -871,15 +880,16 @@ function resetPw(){const w=document.createElement('div');w.className='srwrap aut
   w.querySelector('form').addEventListener('submit',async e=>{e.preventDefault();const {error}=await SBC.auth.updateUser({password:e.target.pw.value});e.target.querySelector('.amsg').textContent=error?error.message:'Password saved.';if(!error){history.replaceState(null,'',location.pathname);setTimeout(closeAuth,900)}})}
 (function initAuth(){if(window.claude)return;const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js';
   sc.onload=async()=>{try{SBC=window.supabase.createClient(SB_URL,SB_KEY,{auth:{flowType:'pkce',detectSessionInUrl:true,persistSession:true}});
-    SBC.auth.onAuthStateChange((ev,ses)=>{const was=sbUser;sbUser=ses&&ses.user||null;acctUI();if(sbUser&&(!was||was.id!==sbUser.id)){pullProgress()}if(ev==='SIGNED_OUT'){sessionStorage.removeItem('e360merged');toastMsg('Signed out. Progress stays on this device.')}if(ev==='PASSWORD_RECOVERY'||new URLSearchParams(location.search).get('reset')==='1'&&ev==='SIGNED_IN')resetPw()});
-    const {data}=await SBC.auth.getSession();sbUser=data.session&&data.session.user||null;acctUI();if(sbUser)pullProgress();
+    SBC.auth.onAuthStateChange((ev,ses)=>{const was=sbUser;sbUser=ses&&ses.user||null;acctUI();if(sbUser&&(!was||was.id!==sbUser.id)){afterSignIn();pullProgress()}if(ev==='SIGNED_OUT'){sessionStorage.removeItem('e360merged');toastMsg('Signed out. Progress stays on this device.')}if(ev==='PASSWORD_RECOVERY'||new URLSearchParams(location.search).get('reset')==='1'&&ev==='SIGNED_IN')resetPw()});
+    const {data}=await SBC.auth.getSession();sbUser=data.session&&data.session.user||null;acctUI();authReady=true;if(sbUser){afterSignIn();pullProgress()}else if($('.gatew')){authModal('up',true)}
     if(new URLSearchParams(location.search).get('code'))history.replaceState(null,'',location.pathname+location.hash);
     setInterval(()=>pushProgress(false),8000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')pushProgress(false)})}catch(e){console.warn('auth',e)}};
+  sc.onerror=()=>{authReady=true;window.__noauth=1;$$('.gatew').forEach(w=>w.remove())};setTimeout(()=>{if(!authReady){authReady=true;window.__noauth=1;$$('.gatew').forEach(w=>w.remove());route()}},9000);
   document.head.append(sc)})();
 
 function renderHub(){const s=C.units.reduce((a,u)=>{const x=stats(u);a.rel+=x.rel;a.done+=x.done;return a},{rel:0,done:0});
   $('#paths').innerHTML=PATHS.map(p=>{const icon=`<span class="pic" style="background:${p.col}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p.ic}</svg></span>`;
-    return p.live?`<a class="path" href="#${p.id}"><div class="pth">${icon}<h3>${p.t}</h3></div><p>${p.d}</p><div class="meter"><span style="width:${s.rel?Math.round(s.done/s.rel*100):0}%"></span></div><span class="tag live">${s.rel} chapter${s.rel===1?'':'s'} out now</span></a>`
+    return p.live?`<a class="path" href="#${p.id}"><div class="pth">${icon}<h3>${p.t}</h3></div><p>${p.d}</p><div class="meter"><span style="width:${s.rel?Math.round(s.done/s.rel*100):0}%"></span></div><span class="tag live">${s.rel} chapter${s.rel===1?'':'s'} out now${!window.claude&&!sbUser?' · free account':''}</span></a>`
       :`<div class="path soon">${'<div class="pth">'+icon+'<h3>'+p.t+'</h3></div>'}<p>${p.d}</p><span class="tag">Coming soon</span></div>`}).join('');
   const nx=L.find(l=>!done[l.id]&&POS[l.id]&&POS[l.id].p>0);const hc=$('#hubCont');
   if(nx){const u=U[nx.unit];hc.hidden=false;hc.href='#lesson-'+nx.id;hc.innerHTML=`${coverHTML(u,'mini')}<div><small>Continue reading · ${u.code} · Chapter ${nx.topic}</small><h3>${nx.title}</h3><span class="pos">You're on page ${POS[nx.id].p+1} of ${POS[nx.id].n||'?'}</span></div><span class="cta">Continue</span>`;hc.querySelector('.mini').innerHTML=`<span style="position:absolute;left:10px;bottom:8px;font:700 20px var(--serif)">${u.code}</span>`}else hc.hidden=true}
@@ -1538,6 +1548,7 @@ document.addEventListener('keydown',e=>{if(FM.on){if(e.key==='Escape'){closeFilm
 function goHome(){if(location.hash){history.pushState(null,'',location.pathname+location.search)}route()}
 addEventListener('popstate',()=>{if(!location.hash)route()});
 function route(){cancelAuto();if(typeof FM!=='undefined'&&FM.on)closeFilm();try{if(cur&&!$('#v-lesson').hidden)savePos(true)}catch(e){}if(typeof AU!=='undefined'&&AU.on)stopAudio();if(location.hash==='#home'||location.hash==='#')history.replaceState(null,'',location.pathname+location.search);const h=location.hash.slice(1)||'home';
+  if(gateBlocks(h)){return}
   ['hub','home','unit','review','lesson'].forEach(v=>$('#v-'+v).hidden=true);let on='home';
   if(h.startsWith('lesson-')){renderLesson(h.slice(7));$('#v-lesson').hidden=false;on=''}
   else if(U[h]){renderUnit(h);$('#v-unit').hidden=false;on=''}
