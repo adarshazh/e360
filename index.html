@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>e360 · NEBOSH Diploma study</title>
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
-<meta name="description" content="e360: an interactive study book for the NEBOSH International Diploma, with a tutor that explains every chapter.">
+<title>Exxplainer 360 · Health and safety, explained</title>
+<link rel="icon" href="icon-48.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#1934CF">
 <meta name="claude:search" content="An interactive digital textbook for the NEBOSH Level 6 International Diploma, covering units ID1, ID2 and ID3 as three books with chapters released day by day. Readers work through numbered sections, figures, margin notes and short exercises built into the reading, and review cards on a spaced schedule. Clean editorial book design with serif reading text, like a modern interactive textbook or e-book.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -30,14 +31,14 @@ a{color:var(--accent)}button{font:inherit;cursor:pointer;color:inherit}
 .top{position:sticky;top:0;z-index:30;background:var(--paper);border-bottom:1px solid var(--rule)}
 .top .wrap{display:flex;align-items:center;gap:14px;min-height:60px}
 .logo{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);font:700 16px var(--sans)}
-.logo i{width:32px;height:32px;border-radius:8px;background:#1934CF;color:#fff;display:grid;place-items:center;font:700 19px var(--serif);font-style:normal}
+.logo i{width:34px;height:34px;border-radius:9px;background:#1934CF;display:grid;place-items:center;flex:none}.logo i img{width:24px;height:auto;display:block}
 .logo small{font-weight:500;color:var(--mute)}@media(max-width:480px){.logo small{display:none}}
 .top nav{margin-left:auto;display:flex;gap:2px}
 .top nav a{padding:10px 12px;border-radius:8px;text-decoration:none;color:var(--mute);font-weight:600;font-size:15px}
 .top nav a.on,.top nav a:hover{color:var(--ink);background:var(--note)}
 #rbar{position:absolute;left:0;bottom:-1px;height:2px;background:var(--acc);width:0}
 </style>
-<div id="rbar"></div><header class="top"><div class="wrap"><a class="logo" href="#home"><i>e</i><span>e360 <small>Diploma library</small></span></a><nav id="nav"><a href="#home">Library</a><a href="#review">Review</a></nav><button id="gear" aria-label="Reading settings" title="Reading settings"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div></header>
+<div id="rbar"></div><header class="top"><div class="wrap"><a class="logo" href="#home" aria-label="Exxplainer 360 home"><i><img src="logo-mark.png" alt=""></i><span>Exxplainer 360</span></a><nav id="nav"><a href="#home">Home</a><a href="#nebosh">NEBOSH</a><a href="#review">Review</a></nav><button id="gear" aria-label="Reading settings" title="Reading settings"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div></header>
 
 <main id="app">
 
@@ -71,9 +72,28 @@ a{color:var(--accent)}button{font:inherit;cursor:pointer;color:inherit}
 .hw b{display:block;font:600 18px var(--serif);margin-bottom:4px}.hw p{margin:0;color:var(--mute);font-size:15px}
 @media(max-width:860px){.hw{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:480px){.hw{grid-template-columns:minmax(0,1fr)}}
 </style>
-<section id="v-home">
+<section id="v-hub">
+<div class="wrap hub">
+<div class="hhero"><div><p class="eyebrow">Exxplainer 360</p><h1>Health and safety, explained.</h1>
+<p class="dek">Interactive learning for HSE professionals and students: study books with a tutor that talks you through every chapter, exercises built into the page, and short explainers you can watch anywhere.</p>
+<div class="hcta"><a class="btn" href="#nebosh">Open the NEBOSH Diploma books</a><a class="btn line" href="https://youtube.com/@exxplainer360" target="_blank" rel="noopener">Watch on YouTube</a></div></div>
+<div class="hmark" aria-hidden="true"><img src="logo-mark.png" alt=""></div></div>
+<a class="cont" id="hubCont" href="#" hidden></a>
+<h2 class="hh">Learning paths</h2>
+<div class="paths" id="paths"></div>
+<div class="hhow"><h2 class="hh">How Exxplainer 360 teaches</h2><div class="hw">
+<div><b>A tutor in your pocket</b><p>Press play and a tutor reads each part of the book, then explains it with everyday examples and slides.</p></div>
+<div><b>Learn by doing</b><p>Sorting, matching and scenario exercises sit inside the text, with an explanation for every answer.</p></div>
+<div><b>Made for phones</b><p>Page-by-page reading, a compact player and big, tappable exercises for studying on the move.</p></div>
+<div><b>Pick up where you left off</b><p>Your place and progress are saved, and finished chapters feed a spaced review deck.</p></div>
+</div></div>
+</div>
+</section>
+<section id="v-home" hidden>
 <div class="wrap lib">
+<div class="crumb"><a href="#home">Home</a> / NEBOSH</div>
 <h1>The NEBOSH Diploma, written as a book you work through</h1>
+<p class="disc">Independent study books for the NEBOSH Level 6 International Diploma. Not produced or endorsed by NEBOSH. Check the current NEBOSH syllabus guide and your Learning Partner's study text.</p>
 <p class="dek">Three books, one for each unit, released a chapter at a time. Read, then test yourself as you go: every chapter has exercises built into the text, so you check your understanding before you turn the page.</p>
 <a class="cont" id="contCard" href="#"></a>
 </div>
@@ -574,6 +594,48 @@ body:not(.paged) .orbtip{bottom:104px!important}
 
 body.hostspk.paged .pgnav{left:calc(50% - 34px)!important}
 
+
+/* hub */
+.hub{padding-block:40px 30px}
+.hhero{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:40px;align-items:center}
+.eyebrow{font:700 13px var(--sans);letter-spacing:.12em;text-transform:uppercase;color:#1934CF;margin:0 0 10px}
+@media(prefers-color-scheme:dark){.eyebrow{color:#8ea2ff}}
+.hhero h1{font:600 clamp(38px,6vw,62px)/1.02 var(--serif);letter-spacing:-.015em;margin:0 0 16px}
+.hhero .dek{font:400 19px/1.6 var(--serif);color:var(--mute);max-width:56ch;margin:0}
+.hcta{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}
+.hcta .btn{text-decoration:none}
+.hmark{aspect-ratio:1;border-radius:28px;background:#1934CF;display:grid;place-items:center;box-shadow:0 18px 40px #1934cf40}
+.hmark img{width:62%;height:auto}
+@media(max-width:760px){.hhero{grid-template-columns:1fr}.hmark{display:none}}
+.hh{font:600 26px var(--serif);margin:44px 0 16px}
+.paths{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+.path{display:flex;flex-direction:column;gap:8px;padding:20px;border-radius:18px;border:1px solid var(--rule);background:var(--card,var(--page));text-decoration:none;color:var(--ink);transition:transform .2s,box-shadow .2s,border-color .2s;min-height:170px}
+a.path:hover{transform:translateY(-2px);box-shadow:0 10px 26px #0000001a;border-color:#1934CF66}
+.path .pth{display:flex;align-items:center;gap:12px;position:static}
+#hubCont[hidden]{display:none!important}
+.logo span{white-space:nowrap}
+@media(max-width:480px){#nav a[href="#home"]{display:none}.logo span{font-size:15px}}
+.path .pic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:#fff;flex:none}
+.path h3{font:700 17px/1.25 var(--sans);margin:0}
+.path p{font:15px/1.5 var(--sans);color:var(--mute);margin:0;flex:1}
+.path .tag{align-self:flex-start;font:700 12px var(--sans);padding:5px 10px;border-radius:99px;background:var(--note);color:var(--mute)}
+.path .tag.live{background:#1934CF;color:#fff}
+.path.soon{opacity:.8}
+.path .meter{margin-top:4px}
+.hhow{margin-top:8px}
+.disc{font:14px/1.5 var(--sans);color:var(--mute);border-left:3px solid #1934CF;padding:8px 12px;background:var(--note);border-radius:0 10px 10px 0;max-width:70ch;margin:0 0 16px}
+.lib .crumb{margin-bottom:12px}
+/* footer */
+footer .fgrid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:32px;padding-block:36px 20px}
+@media(max-width:760px){footer .fgrid{grid-template-columns:1fr}}
+footer .fbrand p{max-width:46ch}
+footer h4{font:700 13px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:4px 0 12px}
+.soc{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.soc a{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--rule);text-decoration:none;color:var(--ink);font:600 14.5px var(--sans)}
+.soc a:hover{background:var(--note)}
+.fdisc{font-size:13px;color:var(--mute)}
+footer .fbot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;padding-block:14px 28px;border-top:1px solid var(--rule);font:13px var(--sans);color:var(--mute)}
+
 /* phone fixes */
 body:not(.inlesson) .pgnav,body:not(.inlesson) .pgdone{display:none!important}
 .fsv{position:relative}.swipe{display:none}
@@ -664,7 +726,7 @@ body.xopen .pgnav{opacity:0!important;pointer-events:none}
 footer{border-top:1px solid var(--rule);font-size:14px;color:var(--mute)}
 footer .wrap{padding-block:28px;display:flex;gap:20px;justify-content:space-between;flex-wrap:wrap}footer p{margin:0 0 4px;max-width:70ch}
 </style>
-<footer><div class="wrap"><div><p><b style="color:var(--ink)">exxplainer 360</b> · independent study books for the NEBOSH Level 6 International Diploma.</p><p>Not produced or endorsed by NEBOSH. Check the current NEBOSH syllabus guide and your Learning Partner's study text.</p></div><div><p>Study group: <a href="https://t.me/neboshgroup">t.me/neboshgroup</a></p><p id="sync">Reading progress saved on this device</p></div></div></footer>
+<footer><div class="wrap fgrid"><div class="fbrand"><a class="logo" href="#home"><i><img src="logo-mark.png" alt=""></i><span>Exxplainer 360</span></a><p>Health and safety learning, explained. Study books, explainers and exam practice for HSE professionals.</p><p class="fdisc" id="fdisc">NEBOSH study books on this site are independent. Not produced or endorsed by NEBOSH. Check the current NEBOSH syllabus guide and your Learning Partner's study text.</p></div><div><h4>Follow and join</h4><div class="soc"><a href="https://youtube.com/@exxplainer360" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M22 8.2a3 3 0 0 0-2.1-2.1C18 5.6 12 5.6 12 5.6s-6 0-7.9.5A3 3 0 0 0 2 8.2 31 31 0 0 0 1.6 12 31 31 0 0 0 2 15.8a3 3 0 0 0 2.1 2.1c1.9.5 7.9.5 7.9.5s6 0 7.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .4-3.8 31 31 0 0 0-.4-3.8z"/><path d="M10 15l5-3-5-3z" fill="var(--page)"/></svg>YouTube</a><a href="https://www.linkedin.com/company/exxplainer360/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="4"/><path d="M7 10v7M7 7v.01M11 17v-4a2 2 0 0 1 4 0v4M11 10v7" stroke="var(--page)" stroke-width="2" stroke-linecap="round" fill="none"/></svg>LinkedIn</a><a href="https://www.instagram.com/exxplainer360/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.4" cy="6.6" r="1.3"/></svg>Instagram</a><a href="https://t.me/neboshgroup" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M21.5 3.5 2.8 10.7c-1 .4-1 1.6 0 1.9l4.7 1.5 1.8 5.6c.3.8 1.3 1 1.9.4l2.6-2.5 4.8 3.5c.7.5 1.7.1 1.9-.8l3.1-15.4c.2-1-.8-1.8-1.6-1.4zM9.6 14.2l8.2-7.3-6.3 8.6-.3 2.9z"/></svg>Telegram channel</a><a href="https://t.me/neboshgroupchat" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M21.5 3.5 2.8 10.7c-1 .4-1 1.6 0 1.9l4.7 1.5 1.8 5.6c.3.8 1.3 1 1.9.4l2.6-2.5 4.8 3.5c.7.5 1.7.1 1.9-.8l3.1-15.4c.2-1-.8-1.8-1.6-1.4zM9.6 14.2l8.2-7.3-6.3 8.6-.3 2.9z"/></svg>Telegram chat</a></div></div></div><div class="wrap fbot"><span>© 2026 Exxplainer 360</span><span id="sync">Reading progress saved on this device</span></div></footer>
 
 <script src="lessons.js"></script>
 <script>
@@ -691,6 +753,20 @@ function renderHome(){
   $('#contCard').innerHTML=`${coverHTML(u,'mini')}<div><small>${done[nx.id]?'Most recent chapter':'Continue reading'} · ${u.code} · Chapter ${nx.topic}</small><h3>${nx.title}</h3><p>${nx.dek}</p>${POS[nx.id]&&POS[nx.id].p>0&&!done[nx.id]?`<span class="pos">You're on page ${POS[nx.id].p+1} of ${POS[nx.id].n||'?'}</span>`:''}</div><span class="cta">${done[nx.id]?'Read again':POS[nx.id]&&POS[nx.id].p>0?'Continue':'Open chapter'}</span>`;
   $('#contCard .mini').innerHTML=`<span style="position:absolute;left:10px;bottom:8px;font:700 20px var(--serif)">${u.code}</span>`;
 }
+
+const PATHS=[
+  {id:'nebosh',live:true,col:'#1934CF',ic:'<path d="M4 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H4zM22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z"/>',t:'NEBOSH International Diploma',d:'Independent study books for the Level 6 International Diploma: three books, a tutor for every chapter, exercises and exam practice.'},
+  {col:'#1f6f64',ic:'<path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/>',t:'NEBOSH IGC',d:'Study support for the International General Certificate in occupational health and safety.'},
+  {col:'#a24f33',ic:'<path d="M12 3c2 3 5 5 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-8z"/>',t:'Fire safety',d:'Fire risk assessment, means of escape, detection and fire safety management.'},
+  {col:'#b7791f',ic:'<path d="M3 20h18M5 20V9l7-5 7 5v11M9 20v-6h6v6"/>',t:'Construction safety',d:'Work at height, excavations, lifting operations and managing contractors on site.'},
+  {col:'#5b4bb7',ic:'<path d="M9 3h6v4H9zM5 7h14v14H5zM9 12l2 2 4-4"/>',t:'Risk assessment essentials',d:'Hazard spotting, risk rating and writing controls that people actually follow.'},
+  {col:'#2f7d3a',ic:'<path d="M12 21c5-3 8-7 8-12a8 8 0 0 0-16 0c0 5 3 9 8 12zM12 21V9"/>',t:'Environmental management',d:'Aspects and impacts, waste, emissions and ISO 14001 in practice.'}];
+function renderHub(){const s=C.units.reduce((a,u)=>{const x=stats(u);a.rel+=x.rel;a.done+=x.done;return a},{rel:0,done:0});
+  $('#paths').innerHTML=PATHS.map(p=>{const icon=`<span class="pic" style="background:${p.col}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p.ic}</svg></span>`;
+    return p.live?`<a class="path" href="#${p.id}"><div class="pth">${icon}<h3>${p.t}</h3></div><p>${p.d}</p><div class="meter"><span style="width:${s.rel?Math.round(s.done/s.rel*100):0}%"></span></div><span class="tag live">${s.rel} chapter${s.rel===1?'':'s'} out now</span></a>`
+      :`<div class="path soon">${'<div class="pth">'+icon+'<h3>'+p.t+'</h3></div>'}<p>${p.d}</p><span class="tag">Coming soon</span></div>`}).join('');
+  const nx=L.find(l=>!done[l.id]&&POS[l.id]&&POS[l.id].p>0);const hc=$('#hubCont');
+  if(nx){const u=U[nx.unit];hc.hidden=false;hc.href='#lesson-'+nx.id;hc.innerHTML=`${coverHTML(u,'mini')}<div><small>Continue reading · ${u.code} · Chapter ${nx.topic}</small><h3>${nx.title}</h3><span class="pos">You're on page ${POS[nx.id].p+1} of ${POS[nx.id].n||'?'}</span></div><span class="cta">Continue</span>`;hc.querySelector('.mini').innerHTML=`<span style="position:absolute;left:10px;bottom:8px;font:700 20px var(--serif)">${u.code}</span>`}else hc.hidden=true}
 
 /* ---------- book contents ---------- */
 function renderUnit(id){const u=U[id],s=stats(u);
@@ -753,7 +829,7 @@ function renderLesson(id){
   cur=l;figN=0;exN=0;secN=0;qc={};doneB=new Set();
   const u=U[l.unit],idx=L.indexOf(l),pv=L[idx-1],nx=L[idx+1];
   const secs=l.blocks.filter(b=>b.type==='section');
-  $('#opener').innerHTML=`<div class="wrap"><div><div class="crumb"><a href="#home">Library</a> / <a href="#${u.id}">${u.code} ${u.title}</a></div><div class="num">Chapter ${l.topic}</div><h1>${l.topicTitle}</h1><p class="dek">${l.dek}</p><div class="meta">Learning outcome ${l.lo} · about ${l.mins} minutes · released ${fmt(l.date)}</div><div class="startbox"><button class="tutorbtn" data-listen><span class="tbi"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span><span><b>${l.tutor?'Listen to the tutor':'Listen to this chapter'}</b><small>Explained step by step, with slides and exercises</small></span></button><div class="subopts">${l.film?`<button class="subbtn" data-watch><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="15" height="14" rx="2"/><path d="M17 10l5-3v10l-5-3z"/></svg>Video · ${Math.max(1,Math.round(l.film.reduce((a,sc)=>a+sc.lines.reduce((b,x)=>b+x.t.split(' ').length,0),0)/150))} min</button>`:''}<button class="subbtn" data-readself><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2zM22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z"/></svg>Read it myself</button></div></div></div><div class="inch"><b>In this chapter</b><ol>${secs.map((s,i)=>`<li><a href="#lesson-${l.id}" data-go="${i+1}">${s.h}</a></li>`).join('')}</ol></div></div>`;
+  $('#opener').innerHTML=`<div class="wrap"><div><div class="crumb"><a href="#nebosh">NEBOSH Diploma</a> / <a href="#${u.id}">${u.code} ${u.title}</a></div><div class="num">Chapter ${l.topic}</div><h1>${l.topicTitle}</h1><p class="dek">${l.dek}</p><div class="meta">Learning outcome ${l.lo} · about ${l.mins} minutes · released ${fmt(l.date)}</div><div class="startbox"><button class="tutorbtn" data-listen><span class="tbi"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span><span><b>${l.tutor?'Listen to the tutor':'Listen to this chapter'}</b><small>Explained step by step, with slides and exercises</small></span></button><div class="subopts">${l.film?`<button class="subbtn" data-watch><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="15" height="14" rx="2"/><path d="M17 10l5-3v10l-5-3z"/></svg>Video · ${Math.max(1,Math.round(l.film.reduce((a,sc)=>a+sc.lines.reduce((b,x)=>b+x.t.split(' ').length,0),0)/150))} min</button>`:''}<button class="subbtn" data-readself><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2zM22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z"/></svg>Read it myself</button></div></div></div><div class="inch"><b>In this chapter</b><ol>${secs.map((s,i)=>`<li><a href="#lesson-${l.id}" data-go="${i+1}">${s.h}</a></li>`).join('')}</ol></div></div>`;
   $('#rail').innerHTML=`<b>Chapter ${l.topic}</b>`+secs.map((s,i)=>`<a href="#lesson-${l.id}" data-go="${i+1}" id="r${i+1}">${l.topic}.${i+1} ${s.h}</a>`).join('');
   pages=[];l.blocks.forEach((b,k)=>{const ex=EX.includes(b.type),prev=k>0?l.blocks[k-1].type:null,prevEx=prev&&EX.includes(prev),afterSec=prev==='section';if(!pages.length||b.type==='section'||((ex||prevEx)&&!afterSec))pages.push([]);pages[pages.length-1].push(k)});
   // keep asides with the following block
@@ -1336,11 +1412,12 @@ document.addEventListener('keydown',e=>{if(FM.on){if(e.key==='Escape'){closeFilm
 
 /* routing */
 function route(){cancelAuto();if(typeof FM!=='undefined'&&FM.on)closeFilm();try{if(cur&&!$('#v-lesson').hidden)savePos(true)}catch(e){}if(typeof AU!=='undefined'&&AU.on)stopAudio();const h=location.hash.slice(1)||'home';
-  ['home','unit','review','lesson'].forEach(v=>$('#v-'+v).hidden=true);let on='home';
+  ['hub','home','unit','review','lesson'].forEach(v=>$('#v-'+v).hidden=true);let on='home';
   if(h.startsWith('lesson-')){renderLesson(h.slice(7));$('#v-lesson').hidden=false;on=''}
   else if(U[h]){renderUnit(h);$('#v-unit').hidden=false;on=''}
   else if(h==='review'){renderReview();$('#v-review').hidden=false;on='review'}
-  else renderHome(),$('#v-home').hidden=false;
+  else if(h==='nebosh'){renderHome();$('#v-home').hidden=false;on='nebosh'}
+  else renderHub(),$('#v-hub').hidden=false;
   $$('#nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+on));
   document.body.classList.toggle('inlesson',h.startsWith('lesson-'));if(!h.startsWith('lesson-'))$('#rbar').style.width=0;document.body.classList.remove('hidehead');scrollTo(0,0)}
 applySet();document.body.classList.toggle('paged',mq.matches&&SET.pages!==false);
