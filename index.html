@@ -750,7 +750,7 @@ body.paged .opener .wrap{padding-block:18px 18px}body.paged .opener h1{font-size
 @keyframes barin{from{opacity:0;transform:translate(-50%,16px)}to{opacity:1;transform:translate(-50%,0)}}
 .xbar.out{animation:barout .16s ease-in both}@keyframes barout{to{opacity:0;transform:translate(-50%,12px)}}
 .xbar{gap:4px!important;padding:5px!important}.xbar button{flex:none;width:48px;height:48px;display:grid;place-items:center;border-radius:50%;border:0;background:transparent;color:var(--mute);transition:background .15s,color .15s}.xbar button svg{pointer-events:none}.xbar button[data-xm=ai]{color:#b07d00}
-.xbar button.on{background:var(--ink);color:var(--paper)}.xbar button[data-xm=ai].on{background:#e0a100;color:#1e2328}
+.xbar button.on{background:var(--ink);color:var(--paper)}.xbar .xsep{flex:none;width:1px;align-self:stretch;margin:8px 2px;background:var(--rule)}.xbar button.xtu{width:auto;display:flex;align-items:center;gap:7px;padding:0 16px 0 13px;border-radius:999px;background:var(--acc);color:#fff;font:600 14px/1 var(--sans,system-ui);white-space:nowrap}.xbar button.xtu:hover{filter:brightness(1.08)}@media (max-width:430px){.xbar button.xtu span{font-size:13px}.xbar button.xtu{padding:0 13px 0 11px}}.xbar button[data-xm=ai].on{background:#e0a100;color:#1e2328}
 body.xopen .pgnav{opacity:0!important;pointer-events:none}
 .xpl .xh{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .xpl .xh button{min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--rule);background:var(--paper);font-size:13.5px;font-weight:600}
@@ -1062,15 +1062,27 @@ function openExplain(el,hit){
   const box=document.createElement('div');box.className='xpl';box._s=hit.txt;box._p=(el.closest('p,ul')||el).textContent;box._key=key;box._range=hit.range;box._el=el;
   const modes=[];if(pre){modes.push(['e','Example'],['s','Explain simply'],['w','Why it matters'])}
   if(sampler)modes.push(['ai',pre?'Another example':'Explain with an example']);
+  const canT=!!(cur.tutor&&el.closest('#text .pg')&&typeof anyAudio==='function'&&anyAudio());
   box.innerHTML='<button class="x" data-xm="close" aria-label="Close">×</button><div class="xa"></div>';
   wrap.append(box);document.body.append(wrap);
-  const bar=document.createElement('div');bar.className='xbar';bar.setAttribute('role','toolbar');const IC={e:'<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>',s:'<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',w:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8" fill="currentColor"/>',ai:'<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>'};
-  bar.innerHTML=modes.map(m=>`<button data-xm="${m[0]}" aria-label="${m[1]}" title="${m[1]}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[m[0]]}</svg></button>`).join('');
-  if(modes.length)document.body.append(bar);document.body.classList.add('xopen','hidehead');const plr=$('.player:not(.out)');if(plr)bar.style.bottom=(innerHeight-plr.getBoundingClientRect().top+10)+'px';
+  const bar=document.createElement('div');bar.className='xbar';bar.setAttribute('role','toolbar');const IC={e:'<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>',s:'<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',w:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8" fill="currentColor"/>',tu:'<path d="M3 13v-1a9 9 0 0 1 18 0v1"/><rect x="3" y="13" width="4.5" height="7" rx="1.6"/><rect x="16.5" y="13" width="4.5" height="7" rx="1.6"/>',ai:'<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>'};
+  bar.innerHTML=modes.map(m=>`<button data-xm="${m[0]}" aria-label="${m[1]}" title="${m[1]}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[m[0]]}</svg></button>`).join('')+(canT?'<span class="xsep"></span><button class="xtu" data-xm="tu" aria-label="Explain this section" title="The tutor explains this section, with slides"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+IC.tu+'</svg><span>Explain this section</span></button>':'');
+  if(modes.length||canT)document.body.append(bar);document.body.classList.add('xopen','hidehead');const plr=$('.player:not(.out)');if(plr)bar.style.bottom=(innerHeight-plr.getBoundingClientRect().top+10)+'px';
   box._wrap=wrap;box._bar=bar;
   if(!modes.length){box.querySelector('.xa').innerHTML='<p>No worked example for this part yet. Explanations are available for the main reading paragraphs.</p>';rp(box);return}
   showMode(box,modes[0][0]);
 }
+function explainHere(el){
+  const pgEl=el.closest('#text .pg');if(!pgEl||!cur.tutor)return;const page=+pgEl.dataset.pg;
+  let ch=false;if(SET.style==='read'){SET.style='tutor';ch=true}if(!SET.slides){SET.slides=true;ch=true}if(ch)applySet();
+  if(AU.on)stopAudio();clearSent(true);
+  const items=tutorItems(page),host=el.closest('[data-x]'),key=host&&host.dataset.x;
+  let idx=-1;
+  if(key){idx=items.findIndex(it=>it.mode==='explain'&&it.el&&it.el.dataset&&it.el.dataset.x===key);if(idx<0)idx=items.findIndex(it=>it.el&&it.el.dataset&&it.el.dataset.x===key)}
+  if(idx<0){const blk=el.closest('[id^="b"]');idx=items.findIndex(it=>it.el&&(it.el===el||it.el.contains(el)||(blk&&blk.contains(it.el))||(el.compareDocumentPosition(it.el)&Node.DOCUMENT_POSITION_FOLLOWING)))}
+  if(idx<0)idx=0;
+  if(typeof setExp==='function')setExp(false);
+  playFrom(page,idx)}
 function rects(box){const rr=box._range?[...box._range.getClientRects()].filter(r=>r.width>2):[];const f=rr[0]||box._el.getBoundingClientRect();return[f,rr[rr.length-1]||f]}
 function place(box){
   const w=box._wrap,head=document.body.classList.contains('hidehead')?8:58;
@@ -1504,7 +1516,7 @@ document.addEventListener('click',e=>{const t=e.target;
   const sw2=t.closest('[data-sw2]');if(sw2){SET.engine=SET.engine==='device'?'auto':'device';applySet();sw2.setAttribute('aria-checked',SET.engine==='device');if(AU.on&&AU.state==='playing'){stopAudio()}return}
   const swb=t.closest('[data-sw]');if(swb){const k=swb.dataset.sw;SET[k]=!SET[k];applySet();refreshSet();if(k==='explain'&&!SET.explain)clearSent();if(k==='pages')applyMode();if(k==='readfirst'&&AU.on)stopAudio();if(k==='pauseEx'&&AU.on)playerUI();if(k==='slides'&&!SET.slides)boardHide();return}
   if($('.xw:not(.out)')&&!t.closest('.xw,.xbar')){const ob=$('.xw:not(.out) .xpl'),pp=t.closest('#text .blk>p, #text .blk>ul>li, #text .blk>ol>li');let same=false;if(pp&&ob){const h=sentenceAt(pp,e.clientX,e.clientY);same=!!h&&h.txt===ob._s}clearSent();if(!pp||same)return}
-  const xm=t.closest('[data-xm]');if(xm){const box=$('.xpl');if(!box)return;if(xm.dataset.xm==='close'){clearSent();return}showMode(box,xm.dataset.xm);return}
+  const xm=t.closest('[data-xm]');if(xm){const box=$('.xpl');if(!box)return;if(xm.dataset.xm==='close'){clearSent();return}if(xm.dataset.xm==='tu'){explainHere(box._el);return}showMode(box,xm.dataset.xm);return}
   const df=t.closest('dfn');if(df){const p=df.closest('p,li')||df.parentNode,nx=p.nextElementSibling;if(nx&&nx.classList.contains('defpop')&&nx.dataset.t===df.textContent){nx.remove();return}$$('.defpop').forEach(x=>x.remove());const d=document.createElement('div');d.className='defpop';d.dataset.t=df.textContent;d.innerHTML=`<b></b><span></span>`;d.querySelector('b').textContent=df.textContent;d.querySelector('span').textContent=df.dataset.d||'';p.after(d);return}
   const para=t.closest('#text .blk>p, #text .blk>ul>li, #text .blk>ol>li');
   if(SET.explain&&para&&!t.closest('a,button,dfn,.ex,.aside,.summary,.case')&&!(getSelection()+'').trim()){const hit=sentenceAt(para,e.clientX,e.clientY);if(hit){openExplain(para,hit);return}}
