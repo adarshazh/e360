@@ -7,7 +7,23 @@
 <link rel="icon" href="icon-48.png" type="image/png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="theme-color" content="#1934CF">
-<meta name="claude:search" content="An interactive digital textbook for the NEBOSH Level 6 International Diploma, covering units ID1, ID2 and ID3 as three books with chapters released day by day. Readers work through numbered sections, figures, margin notes and short exercises built into the reading, and review cards on a spaced schedule. Clean editorial book design with serif reading text, like a modern interactive textbook or e-book.">
+<meta name="description" content="Interactive study books for the NEBOSH International Diploma (DI1, DI2 and DI3): tutor narration, plain-English explainers and exam practice. Independent, not endorsed by NEBOSH.">
+<link rel="canonical" href="https://exxplainer360.pages.dev/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Exxplainer 360">
+<meta property="og:title" content="Exxplainer 360 · NEBOSH International Diploma, explained">
+<meta property="og:description" content="Interactive study books for the NEBOSH International Diploma (DI1, DI2 and DI3): tutor narration, plain-English explainers and exam practice. Independent, not endorsed by NEBOSH.">
+<meta property="og:url" content="https://exxplainer360.pages.dev/">
+<meta property="og:image" content="https://exxplainer360.pages.dev/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Exxplainer 360: NEBOSH International Diploma, explained. Interactive study books for DI1, DI2 and DI3.">
+<meta property="og:locale" content="en_GB">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Exxplainer 360 · NEBOSH International Diploma, explained">
+<meta name="twitter:description" content="Interactive study books for the NEBOSH International Diploma (DI1, DI2 and DI3): tutor narration, plain-English explainers and exam practice. Independent, not endorsed by NEBOSH.">
+<meta name="twitter:image" content="https://exxplainer360.pages.dev/og-image.png">
+<meta name="claude:search" content="An interactive digital textbook for the NEBOSH Level 6 International Diploma, covering units DI1, DI2 and DI3 as three books with chapters released day by day. Readers work through numbered sections, figures, margin notes and short exercises built into the reading, and review cards on a spaced schedule. Clean editorial book design with serif reading text, like a modern interactive textbook or e-book.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -825,7 +841,7 @@ function openSearch(){if($('.srwrap'))return;const w=document.createElement('div
   w.innerHTML='<div class="srbox" role="dialog" aria-label="Search"><div class="srin"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/></svg><input type="search" placeholder="Search courses, chapters and topics" aria-label="Search"><button class="srx" aria-label="Close search">Esc</button></div><div class="srres"></div></div>';
   document.body.append(w);const inp=w.querySelector('input'),res=w.querySelector('.srres'),IX=srIndex();
   if(!SRCH&&L.some(l=>!l.blocks))loadSearch().then(()=>{if(!w.isConnected)return;IX.splice(0,IX.length,...srIndex());show(inp.value)}).catch(()=>{});
-  const show=q=>{q=q.trim().toLowerCase();if(!q){res.innerHTML='<p class="srhint">Try “reasonably practicable”, “negligence”, “fire” or “ID2”.</p>';return}
+  const show=q=>{q=q.trim().toLowerCase();if(!q){res.innerHTML='<p class="srhint">Try “reasonably practicable”, “negligence”, “fire” or “DI2”.</p>';return}
     const ws=q.split(/\s+/);const hits=IX.map(it=>{const hay=(it.t+' '+it.d).toLowerCase();if(!ws.every(x=>hay.includes(x)))return null;let sc=(it.t.toLowerCase().includes(q)?10:0)+(it.deep?0:3);return{...it,sc}}).filter(Boolean).sort((a,b)=>b.sc-a.sc).slice(0,24);
     if(!hits.length){res.innerHTML='<p class="srhint">Nothing found yet. New chapters are added regularly.</p>';return}
     const snip=d=>{const i=d.toLowerCase().indexOf(ws[0]);const a=Math.max(0,i-60);return (a?'…':'')+esc(d.slice(a,a+170))+(d.length>a+170?'…':'')};
