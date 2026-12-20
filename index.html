@@ -486,6 +486,7 @@ body.hasboard .player .yourturn{display:none}
 .player .pbar{height:14px;background:none;position:relative;cursor:pointer;margin:0 6px 0}.player .pbar::before{content:"";position:absolute;left:0;right:0;top:5px;height:4px;border-radius:9px;background:var(--rule)}
 .player .pbar span{position:absolute;left:0;top:5px;height:4px;border-radius:9px;transition:width .4s linear}
 .player .pbar{height:30px;margin:-8px 6px -8px;touch-action:none;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}.player .pbar::before{top:13px}.player .pbar span{top:13px;pointer-events:none}.player .pbar span::after{content:"";position:absolute;right:-7px;top:50%;width:14px;height:14px;margin-top:-7px;border-radius:50%;background:var(--acc);box-shadow:0 1px 4px rgba(0,0,0,.3);transform:scale(.75);transition:transform .15s}.player .pbar:hover span::after,.player .pbar.drag span::after{transform:scale(1.15)}.player .pbar.drag span{transition:none}.player .pbar.drag::before{height:6px;top:12px}.player .pbar.drag span{height:6px;top:12px}
+.lload{font:500 16px var(--sans);color:var(--mut,#6b6f76);padding:40px 0;text-align:center}
 .ptime{display:flex;justify-content:space-between;margin:0 8px 4px;font:600 11.5px var(--sans);color:var(--mute);font-variant-numeric:tabular-nums}
 @media(max-width:430px){.player .pc{gap:2px!important;justify-content:space-between!important}.player button{width:40px;height:40px}.player .pp{width:50px;height:50px}.player .spd{min-width:46px;padding:0 8px}.player .slt{width:40px!important;height:40px!important}}
 #listen{position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:45;width:54px!important;height:54px!important;margin:0!important;background:var(--acc)!important;color:#fff!important;box-shadow:0 8px 22px #00000038;transition:opacity .25s,transform .25s}
@@ -805,16 +806,25 @@ const PATHS=[
   {col:'#b7791f',ic:'<path d="M3 20h18M5 20V9l7-5 7 5v11M9 20v-6h6v6"/>',t:'Construction safety',d:'Work at height, excavations, lifting operations and managing contractors on site.'},
   {col:'#5b4bb7',ic:'<path d="M9 3h6v4H9zM5 7h14v14H5zM9 12l2 2 4-4"/>',t:'Risk assessment essentials',d:'Hazard spotting, risk rating and writing controls that people actually follow.'},
   {col:'#2f7d3a',ic:'<path d="M12 21c5-3 8-7 8-12a8 8 0 0 0-16 0c0 5 3 9 8 12zM12 21V9"/>',t:'Environmental management',d:'Aspects and impacts, waste, emissions and ISO 14001 in practice.'}];
-function srIndex(){const out=[];const strip=h=>String(h||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
+/*<lsx>*/const srStrip=h=>String(h||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
+function lessonSrch(l){const out=[];let sec='';(l.blocks||[]).forEach(b=>{if(b.type==='section'){sec=b.h;out.push({k:'Section · '+l.topic,t:b.h,d:l.title,h:'#lesson-'+l.id})}
+      else{const tx=srStrip(b.html||b.text||b.body||b.q||'')+' '+srStrip(b.term||'')+' '+srStrip(b.def||'');if(tx.trim().length>20)out.push({k:'In '+l.topic+(sec?' · '+sec:''),t:'',d:tx,h:'#lesson-'+l.id,deep:1})}});return out}
+function lessonCards(l){const o=[];(l.blocks||[]).forEach((b,k)=>{if(b.type==='flash')b.items.forEach((c,j)=>o.push([k,j,c[0],c[1]]))});return o}/*</lsx>*/
+let SRCH=null,srchP=null;
+function loadSearch(){return srchP||(srchP=fetch('search.json?v='+(window.LESSONS_V||'')).then(r=>{if(!r.ok)throw new Error('search '+r.status);return r.json()}).then(j=>SRCH=j).catch(e=>{srchP=null;throw e}))}
+const lessonP={};
+function loadLesson(l){if(l.blocks)return Promise.resolve(l);return lessonP[l.id]||(lessonP[l.id]=fetch('lessons/'+l.id+'.json?v='+(l.v||'')).then(r=>{if(!r.ok)throw new Error('lesson '+r.status);return r.json()}).then(full=>{Object.assign(l,full);return l}).catch(e=>{delete lessonP[l.id];throw e}))}
+{const pre=e=>{const a=e.target&&e.target.closest&&e.target.closest('a[href^="#lesson-"]');if(!a)return;const l=L.find(x=>x.id===a.getAttribute('href').slice(8));if(l&&!l.blocks)loadLesson(l).catch(()=>{})};document.addEventListener('pointerdown',pre,true);document.addEventListener('mouseover',pre,{passive:true});document.addEventListener('focusin',pre)}
+function srIndex(){const out=[];
   PATHS.forEach(p=>out.push({k:'Catalogue',t:p.t,d:p.d,h:p.live?'#'+p.id:'',soon:!p.live}));
   C.units.forEach(u=>{out.push({k:'Book',t:u.code+': '+u.title,d:u.blurb,h:'#'+u.id});
     topics(u).forEach(t=>{const l=byTopic[t.n];out.push({k:'Chapter '+t.n,t:t.t,d:u.code+' · Learning outcome '+t.lo.n,h:l?'#lesson-'+l.id:'#'+u.id,soon:!l})})});
-  L.forEach(l=>{let sec='';(l.blocks||[]).forEach(b=>{if(b.type==='section'){sec=b.h;out.push({k:'Section · '+l.topic,t:b.h,d:l.title,h:'#lesson-'+l.id})}
-      else{const tx=strip(b.html||b.text||b.body||b.q||'')+' '+strip(b.term||'')+' '+strip(b.def||'');if(tx.trim().length>20)out.push({k:'In '+l.topic+(sec?' · '+sec:''),t:'',d:tx,h:'#lesson-'+l.id,deep:1})}})});
+  L.forEach(l=>out.push(...(l.blocks?lessonSrch(l):((SRCH&&SRCH[l.id])||[]))));
   return out}
 function openSearch(){if($('.srwrap'))return;const w=document.createElement('div');w.className='srwrap';
   w.innerHTML='<div class="srbox" role="dialog" aria-label="Search"><div class="srin"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/></svg><input type="search" placeholder="Search courses, chapters and topics" aria-label="Search"><button class="srx" aria-label="Close search">Esc</button></div><div class="srres"></div></div>';
   document.body.append(w);const inp=w.querySelector('input'),res=w.querySelector('.srres'),IX=srIndex();
+  if(!SRCH&&L.some(l=>!l.blocks))loadSearch().then(()=>{if(!w.isConnected)return;IX.splice(0,IX.length,...srIndex());show(inp.value)}).catch(()=>{});
   const show=q=>{q=q.trim().toLowerCase();if(!q){res.innerHTML='<p class="srhint">Try “reasonably practicable”, “negligence”, “fire” or “ID2”.</p>';return}
     const ws=q.split(/\s+/);const hits=IX.map(it=>{const hay=(it.t+' '+it.d).toLowerCase();if(!ws.every(x=>hay.includes(x)))return null;let sc=(it.t.toLowerCase().includes(q)?10:0)+(it.deep?0:3);return{...it,sc}}).filter(Boolean).sort((a,b)=>b.sc-a.sc).slice(0,24);
     if(!hits.length){res.innerHTML='<p class="srhint">Nothing found yet. New chapters are added regularly.</p>';return}
@@ -905,7 +915,7 @@ let rev={},days=[];try{rev=JSON.parse(localStorage.getItem('e360rev')||'{}');day
 const saveRev=()=>{try{localStorage.setItem('e360rev',JSON.stringify(rev));localStorage.setItem('e360days',JSON.stringify(days))}catch(e){}};
 function studied(){const t=today();if(!days.includes(t)){days.push(t);days=days.slice(-400);saveRev()}}
 function streak(){let n=0,t=today();const s=new Set(days);if(!s.has(t))t-=DAY;while(s.has(t)){n++;t-=DAY}return n}
-function cards(){const o=[];L.forEach(l=>{if(!done[l.id])return;l.blocks.forEach((b,k)=>{if(b.type==='flash')b.items.forEach((c,j)=>o.push({id:`${l.id}-${k}-${j}`,f:c[0],a:c[1],l}))})});return o}
+function cards(){const o=[];L.forEach(l=>{if(!done[l.id])return;(l.blocks?lessonCards(l):(l.fc||[])).forEach(([k,j,f,a])=>o.push({id:`${l.id}-${k}-${j}`,f,a,l}))});return o}
 let rq=[],rshow=false;
 function renderReview(){const cs=cards(),t=today();rq=cs.filter(c=>!rev[c.id]||rev[c.id].due<=t);
   $('#rstat').innerHTML=`<div><b>${rq.length}</b>due today</div><div><b>${cs.length}</b>cards unlocked</div><div><b>${cs.filter(c=>rev[c.id]&&rev[c.id].box>=3).length}</b>well learned</div><div><b>${streak()}</b>day streak</div>`;drawCard()}
@@ -953,6 +963,12 @@ const mq=matchMedia('(max-width:900px)');
 const paged=()=>document.body.classList.contains('paged');
 function renderLesson(id){
   const l=L.find(x=>x.id===id);if(!l){goHome();return}
+  if(!l.blocks){cur=null;pages=[];const u=U[l.unit]||{};
+    $('#opener').innerHTML=`<div class="wrap"><div><div class="crumb"><a href="#nebosh">NEBOSH Diploma</a> / <a href="#${u.id}">${u.code} ${u.title}</a></div><div class="num">Chapter ${l.topic}</div><h1>${l.topicTitle}</h1><p class="dek">${l.dek}</p></div></div>`;
+    $('#rail').innerHTML='';$('#text').innerHTML='<p class="lload" aria-live="polite">Loading chapter…</p>';
+    loadLesson(l).then(()=>{if(location.hash==='#lesson-'+id&&!$('#v-lesson').hidden)renderLesson(id)}).catch(()=>{if(location.hash!=='#lesson-'+id)return;
+      $('#text').innerHTML='<p class="lload">This chapter could not load. Check your connection and try again.</p><p class="lload"><button class="btn line" id="lretry">Try again</button></p>';$('#lretry').onclick=()=>renderLesson(id)});
+    return}
   cur=l;figN=0;exN=0;secN=0;qc={};doneB=new Set();
   const u=U[l.unit],idx=L.indexOf(l),pv=L[idx-1],nx=L[idx+1];
   const secs=l.blocks.filter(b=>b.type==='section');

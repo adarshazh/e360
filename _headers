@@ -4,3 +4,7 @@
   Cache-Control: public, max-age=300
 /
   Cache-Control: public, max-age=300
+/lessons/*
+  Cache-Control: public, max-age=31536000, immutable
+/search.json
+  Cache-Control: public, max-age=31536000, immutable
