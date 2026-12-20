@@ -252,7 +252,7 @@ a.tool:hover{border-color:var(--accent)}
 .cwc.hl{outline:2px solid var(--accent)}
 .cwc h3{font:600 23px var(--serif);margin:0 0 4px}.cwc p{margin:4px 0 12px;font:400 17px/1.6 var(--serif)}
 .cwc small{display:block;font:600 12px var(--sans);text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}
-.defpop a{display:inline-block;margin-top:8px;font:600 14px var(--sans);color:var(--accent)}
+.xpl .xt{font:600 18px/1.3 var(--serif);margin:0 0 4px!important}.xpl .xd{margin:0 0 8px!important}.xpl .xgl{font:600 13.5px var(--sans);color:var(--accent)}
 </style>
 <section id="v-case" hidden><div class="wrap xv" id="caseV"></div></section>
 <section id="v-gloss" hidden><div class="wrap xv" id="glossV"></div></section>
@@ -1284,6 +1284,14 @@ function explainHere(el){
   if(idx<0)idx=0;
   if(typeof setExp==='function')setExp(false);
   playFrom(page,idx)}
+function df0(t){return t&&t.closest?t.closest('dfn'):null}
+/* glossary term card: the same floating card as the sentence pop-up */
+function openTerm(df){const g=df.dataset.g&&GL[df.dataset.g],def=df.dataset.d||(g?g.d:'');if(!def)return;clearSent(true);
+  let range=null;try{range=document.createRange();range.selectNodeContents(df);if(window.Highlight&&CSS.highlights)CSS.highlights.set('sent',new Highlight(range))}catch(e){range=null}
+  const wrap=document.createElement('div');wrap.className='xw';const box=document.createElement('div');box.className='xpl';box._term=true;box._el=df;box._range=range;box._s=null;
+  box.innerHTML='<button class="x" data-xm="close" aria-label="Close">×</button><div class="xa"><div class="kind">Glossary</div><p class="xt"></p><p class="xd"></p><a class="xgl" href="#glossary">Open the glossary</a></div>';
+  const nm=g?g.t:df.textContent.trim();box.querySelector('.xt').textContent=nm.charAt(0).toUpperCase()+nm.slice(1);box.querySelector('.xd').textContent=def;
+  wrap.append(box);document.body.append(wrap);box._wrap=wrap;document.body.classList.add('xopen');rp(box)}
 function rects(box){const rr=box._range?[...box._range.getClientRects()].filter(r=>r.width>2):[];const f=rr[0]||box._el.getBoundingClientRect();return[f,rr[rr.length-1]||f]}
 function place(box){
   const w=box._wrap,head=document.body.classList.contains('hidehead')?8:58;
@@ -1723,9 +1731,11 @@ document.addEventListener('click',e=>{const t=e.target;
   const sk=t.closest('[data-sk]');if(sk){if(sk.dataset.sk==='style'){SET.style=sk.dataset.sv;applySet();if(AU.on)stopAudio();openSet();return}if(sk.dataset.sk==='rvoice'&&FM.on&&FM.state==='playing'){SET.rvoice=sk.dataset.sv;applySet();refreshSet();fdraw(FM.sc,FM.ln);fplay(FM.sc,FM.ln);return}const k=sk.dataset.sk,v=sk.dataset.sv;SET[k]=(k==='size'||k==='rate')?+v:v;if(k==='engine'){if(engine()==='claude'&&SET.rate>1.5)SET.rate=1.5;applySet();if(AU.on)stopAudio();openSet();return}applySet();refreshSet();if(AU.on){if(k==='rate'&&AU.engine==='rec'&&AU.state==='playing')ENG.rec.rate(SET.rate);else if(k==='rate'&&AU.engine==='claude'&&AU.state==='playing')ENG.claude.rate(SET.rate);else if((k==='voice'||k==='bvoice'||k==='rvoice'||k==='rate')&&AU.state==='playing')playFrom(AU.page,AU.idx);else if(k==='style'){stopAudio()}playerUI()}return}
   const sw2=t.closest('[data-sw2]');if(sw2){SET.engine=SET.engine==='device'?'auto':'device';applySet();sw2.setAttribute('aria-checked',SET.engine==='device');if(AU.on&&AU.state==='playing'){stopAudio()}return}
   const swb=t.closest('[data-sw]');if(swb){const k=swb.dataset.sw;SET[k]=!SET[k];applySet();refreshSet();if(k==='explain'&&!SET.explain)clearSent();if(k==='pages')applyMode();if(k==='readfirst'&&AU.on)stopAudio();if(k==='pauseEx'&&AU.on)playerUI();if(k==='slides'&&!SET.slides)boardHide();return}
+  if(t.closest('.xgl')){clearSent(true);return}
+  {const ob0=$('.xw:not(.out) .xpl');if(ob0&&ob0._term&&df0(t)===ob0._el){clearSent();return}}
   if($('.xw:not(.out)')&&!t.closest('.xw,.xbar')){const ob=$('.xw:not(.out) .xpl'),pp=t.closest('#text .blk>p, #text .blk>ul>li, #text .blk>ol>li');let same=false;if(pp&&ob){const h=sentenceAt(pp,e.clientX,e.clientY);same=!!h&&h.txt===ob._s}clearSent();if(!pp||(same&&!t.closest('dfn')))return}
   const xm=t.closest('[data-xm]');if(xm){const box=$('.xpl');if(!box)return;if(xm.dataset.xm==='close'){clearSent();return}if(xm.dataset.xm==='tu'){explainHere(box._el);return}showMode(box,xm.dataset.xm);return}
-  const df=t.closest('dfn');if(df){const p=df.closest('p,li')||df.parentNode,nx=p.nextElementSibling;if(nx&&nx.classList.contains('defpop')&&nx.dataset.t===df.textContent){nx.remove();return}$$('.defpop').forEach(x=>x.remove());const d=document.createElement('div');d.className='defpop';d.dataset.t=df.textContent;d.innerHTML=`<b></b><span></span><br><a href="#glossary">Open the glossary</a>`;d.querySelector('b').textContent=df.textContent;d.querySelector('span').textContent=df.dataset.d||(df.dataset.g&&GL[df.dataset.g]?GL[df.dataset.g].d:'');p.after(d);return}
+  const df=t.closest('dfn');if(df){openTerm(df);return}
   const para=t.closest('#text .blk>p, #text .blk>ul>li, #text .blk>ol>li');
   if(SET.explain&&para&&!t.closest('a,button,dfn,.ex,.aside,.summary,.case')&&!(getSelection()+'').trim()){const hit=sentenceAt(para,e.clientX,e.clientY);if(hit){openExplain(para,hit);return}}
   const go=t.closest('[data-go]');if(go){e.preventDefault();const s=$('#s'+go.dataset.go);if(paged()){const p=+s.closest('.pg').dataset.pg;showPage(p)}else s.scrollIntoView({behavior:'smooth'});return}
