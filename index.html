@@ -252,6 +252,10 @@ a.tool:hover{border-color:var(--accent)}
 .cwc.hl{outline:2px solid var(--accent)}
 .cwc h3{font:600 23px var(--serif);margin:0 0 4px}.cwc p{margin:4px 0 12px;font:400 17px/1.6 var(--serif)}
 .cwc small{display:block;font:600 12px var(--sans);text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}
+.aibox{border:1px solid var(--rule);border-radius:12px;padding:14px 16px;margin:16px 0;background:var(--paper)}
+.aibox .kind{font:700 11.5px var(--sans);letter-spacing:.06em;text-transform:uppercase;color:#b07d00}
+.aipts{list-style:none;padding:0;margin:8px 0}.aipts li{padding:10px 0;border-top:1px solid var(--rule);font:400 15.5px/1.5 var(--sans)}.aipts li span{display:block;color:var(--mute);margin-top:3px}.aipts li.ain span{color:var(--bad)}
+.aierr{color:var(--bad);font-size:15px;margin:6px 0 10px}
 .xpl .xt{font:600 18px/1.3 var(--serif);margin:0 0 4px!important}.xpl .xd{margin:0 0 8px!important}.xpl .xgl{font:600 13.5px var(--sans);color:var(--accent)}
 </style>
 <section id="v-case" hidden><div class="wrap xv" id="caseV"></div></section>
@@ -976,12 +980,28 @@ function drawQ(l,q){const el=$('#cq-'+q.id);if(!el)return;const S=qState(l.id,q.
   el.innerHTML=head+`<div class="score"><b>${S.score}/${q.marks}</b><span>${q.pts.length-missed.length} of ${q.pts.length} marking points found in your answer${q.pts.length>q.marks?`, up to ${q.marks} marks available`:''}</span></div>
   ${S.cwok===false?`<p class="cwq">You said your answer doesn't fully do what <b>${esc(cw.w)}</b> asks. ${esc(cw.n)} Examiners may hold back marks when an answer doesn't meet the command word.</p>`:''}
   ${missed.length?`<p style="margin:12px 0 4px"><b>Points to add</b></p><ul class="miss">${missed.map(p=>`<li>${esc(p)}</li>`).join('')}</ul>`:'<p>You found every marking point.</p>'}
+  ${aiBlock(q,S)}
   <details class="mdl"${missed.length?' open':''}><summary>Model answer</summary><div class="model">${esc(q.model)}</div></details>
   <p style="margin:18px 0 6px"><b>Improve your answer</b></p><textarea data-qa2="${q.id}" aria-label="Improve your answer to question ${n}">${esc(S.a2||S.a)}</textarea>
   <div class="crow"><button class="btn" data-qremark="${q.id}">Check the improved answer</button><button class="btn line" data-qreset="${q.id}">Start this question again</button></div>`}
 document.addEventListener('input',e=>{const t=e.target;if(!CASEL||!t.dataset)return;
   if(t.dataset.qa){const S=qState(CASEL.id,t.dataset.qa);S.a=t.value;S.t=Date.now();saveCS();const w=$(`[data-wc="${t.dataset.qa}"]`);if(w)w.textContent=words(t.value)+' words'}
   else if(t.dataset.qa2){const S=qState(CASEL.id,t.dataset.qa2);S.a2=t.value;S.t=Date.now();saveCS()}});
+/* AI second opinion (website only: Cloudflare Workers AI through /api/mark) */
+const AIBUSY={},AIMSG={signin:'Sign in again to use AI feedback.',limit:"You have used today's AI checks. They reset at midnight UTC.",busy:"AI feedback is busy or has reached today's limit. Try again later. Your own marking still counts.",ai_off:'AI feedback is not switched on yet.',ai:'The AI could not check this answer just now. Try again in a minute.',bad:'This answer is too long for an AI check.'};
+const aiAvail=()=>!window.claude&&typeof SBC!=='undefined'&&!!SBC&&!!sbUser;
+function aiBlock(q,S){if(!aiAvail())return'';const ai=S.ai&&S.ai.for===S.a?S.ai:null;
+  if(!ai)return`<div class="aibox"><div class="kind">AI second opinion</div><p class="wc" style="margin:4px 0 10px">Compare your own marking with an AI marker. A guide only, not a NEBOSH mark.</p>${S.aiErr?`<p class="aierr">${esc(S.aiErr)}</p>`:''}<button class="btn line" data-qai="${q.id}"${AIBUSY[q.id]?' disabled':''}>${AIBUSY[q.id]?'Checking your answer…':'Get a second opinion from AI'}</button></div>`;
+  const est=Math.min(q.marks,ai.points.filter(p=>p.covered).length),agree=q.pts.filter((p,j)=>!!(ai.points[j]&&ai.points[j].covered)===(S.links[j]>=0)).length;
+  return`<div class="aibox"><div class="kind">AI second opinion · a guide only</div><p style="margin:6px 0"><b>AI estimate: ${est}/${q.marks}.</b> It agrees with your own marking on ${agree} of ${q.pts.length} points.${agree<q.pts.length?' Where you disagree, reread the point and your sentence.':''}</p>
+  <ul class="aipts">${q.pts.map((p,j)=>{const a=ai.points[j]||{covered:false,sentence:0,note:''},mine=S.links[j]>=0,same=a.covered===mine;return`<li class="${same?'aiy':'ain'}"><b>${j+1}.</b> ${esc(p)}<span>${a.covered?`AI found this in sentence ${a.sentence}`:'AI did not find this'}${same?'':mine?'. You marked it as found':'. You marked it as missing'}.${a.note?' '+esc(a.note):''}</span></li>`}).join('')}</ul>
+  ${ai.cw_note?`<p style="margin:8px 0"><b>Command word:</b> ${esc(ai.cw_note)}</p>`:''}${ai.tip?`<p style="margin:8px 0"><b>Tip:</b> ${esc(ai.tip)}</p>`:''}${ai.remaining!=null?`<p class="wc">${ai.remaining} AI check${ai.remaining===1?'':'s'} left today.</p>`:''}</div>`}
+async function aiCheck(l,q,S){if(AIBUSY[q.id])return;AIBUSY[q.id]=true;S.aiErr=null;drawQ(l,q);let msg=null;
+  try{const {data}=await SBC.auth.getSession(),tok=data&&data.session&&data.session.access_token;if(!tok)throw{e:'signin'};const cw=CW[q.cw]||{w:q.cw,m:'',n:''};
+    const r=await fetch('api/mark',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+tok},body:JSON.stringify({q:q.q,cw:cw.w,cwdef:(cw.m+' '+cw.n).trim(),pts:q.pts,sents:splitSent(S.a)})});
+    const j=await r.json().catch(()=>({error:'ai'}));if(j&&j.ok){const {usage,ok,...keep}=j;S.ai={...keep,for:S.a,t:Date.now()};S.t=Date.now();saveCS()}else msg=AIMSG[j&&j.error]||AIMSG.ai}
+  catch(e){msg=AIMSG[e&&e.e]||AIMSG.ai}
+  AIBUSY[q.id]=false;S.aiErr=msg;if(CASEL===l)drawQ(l,q)}
 function caseClick(t){const d=t.dataset,cid=CASEL.id,pr=v=>{const [q,j]=v.split(':');return[q,+j]};
   if(d.cdoc!=null){const c=t.parentElement,o=!c.classList.contains('open');c.classList.toggle('open',o);t.setAttribute('aria-expanded',o);return}
   if(d.qchk){const q=caseQ(d.qchk),S=qState(cid,q.id);if(words(S.a)<15){toastMsg('Write at least 15 words before checking your answer.');return}S.st='mark';S.links={};S.cwok=null;S.score=null;PICK=null;saveCS();drawQ(CASEL,q);return}
@@ -992,12 +1012,13 @@ function caseClick(t){const d=t.dataset,cid=CASEL.id,pr=v=>{const [q,j]=v.split(
   if(d.cwok){const [qid,v]=pr(d.cwok),S=qState(cid,qid);S.cwok=v===1;saveCS();drawQ(CASEL,caseQ(qid));return}
   if(d.qscore){const q=caseQ(d.qscore),S=qState(cid,q.id);if(!q.pts.every((p,j)=>S.links[j]!==undefined)||S.cwok==null)return;
     S.score=Math.min(q.marks,q.pts.filter((p,j)=>S.links[j]>=0).length);S.st='done';S.t=Date.now();S.rq=S.score/q.marks<0.6?{f:q.q,a:q.pts}:null;saveCS();drawQ(CASEL,q);caseSum(CASEL);try{studied()}catch(e){}return}
+  if(d.qai){const q=caseQ(d.qai);aiCheck(CASEL,q,qState(cid,q.id));return}
   if(d.qedit){const q=caseQ(d.qedit),S=qState(cid,q.id);S.st='write';PICK=null;saveCS();drawQ(CASEL,q);return}
   if(d.qremark){const q=caseQ(d.qremark),S=qState(cid,q.id),a=S.a2||S.a;if(words(a)<15){toastMsg('Write at least 15 words before checking your answer.');return}
     S.a=a;S.a2='';S.st='mark';S.links={};S.cwok=null;PICK=null;saveCS();drawQ(CASEL,q);$('#cq-'+q.id).scrollIntoView({behavior:'smooth',block:'start'});return}
   if(d.qreset){if(d.arm!=='1'){d.arm='1';const o=t.textContent;t.textContent='Tap again to clear your answer';setTimeout(()=>{if(t.isConnected){t.textContent=o;delete t.dataset.arm}},3500);return}
     const q=caseQ(d.qreset);CS[cid][q.id]={st:'write',a:'',t:Date.now()};saveCS();drawQ(CASEL,q);caseSum(CASEL);return}}
-document.addEventListener('click',e=>{if(!CASEL||$('#v-case').hidden)return;const t=e.target.closest('[data-cdoc],[data-qchk],[data-pfind],[data-pno],[data-pcancel],[data-snt],[data-cwok],[data-qscore],[data-qedit],[data-qremark],[data-qreset]');if(t)caseClick(t)});
+document.addEventListener('click',e=>{if(!CASEL||$('#v-case').hidden)return;const t=e.target.closest('[data-qai],[data-cdoc],[data-qchk],[data-pfind],[data-pno],[data-pcancel],[data-snt],[data-cwok],[data-qscore],[data-qedit],[data-qremark],[data-qreset]');if(t)caseClick(t)});
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&CASEL&&e.target.dataset&&e.target.dataset.snt!=null&&PICK){e.preventDefault();caseClick(e.target)}});
 function renderGloss(){const V=$('#glossV');
   if(!REFS){V.innerHTML='<p class="lload">Loading glossary…</p>';loadRefs().then(()=>{if(location.hash==='#glossary')renderGloss()}).catch(()=>{V.innerHTML='<p class="lload">The glossary could not load. Check your connection and try again.</p>'});return}
