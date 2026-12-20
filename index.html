@@ -114,6 +114,7 @@ a{color:var(--accent)}button{font:inherit;cursor:pointer;color:inherit}
 <a class="cont" id="contCard" href="#"></a>
 </div>
 <div class="wrap"><div class="shelf" id="shelf"></div></div>
+<div class="wrap toolsw"><h2>Study tools</h2><div class="tools" id="tools"></div></div>
 <div class="wrap how"><h2>How these books teach</h2><div class="hw">
 <div><b>Read in short sections</b><p>Each chapter is broken into numbered sections, with figures and margin notes beside the text.</p></div>
 <div><b>Test as you read</b><p>Short exercises sit inside the chapter, so you recall and apply each idea straight away.</p></div>
@@ -182,6 +183,80 @@ div.ch .t{color:var(--mute)}
 .rail a.on{border-color:var(--acc);color:var(--ink);font-weight:600}
 @media(max-width:1100px){.reader{grid-template-columns:minmax(0,680px);justify-content:center}.rail{display:none}}
 </style>
+<style>
+.xv{padding-block:40px 72px;max-width:820px}
+.xv h1{font:600 clamp(30px,4vw,42px)/1.1 var(--serif);margin:.2em 0 .3em}
+.xv .num{font:600 14px var(--sans);color:var(--accent);margin-top:14px}
+.xv .dek{font:400 18px/1.6 var(--serif);color:var(--mute);margin:0 0 18px}
+.xv h2{font:600 24px var(--serif);margin:36px 0 12px}
+.xv h2 .mk{font:600 14px var(--sans);color:var(--mute);margin-left:8px}
+.xnote{background:var(--tint);border-radius:12px;padding:14px 16px;font-size:15px;line-height:1.6}
+.xnote a{color:var(--accent)}
+.cdocs{display:grid;gap:12px}
+.cdoc{background:var(--page);border:1px solid var(--rule);border-radius:12px;overflow:hidden}
+.cdoc>button{all:unset;box-sizing:border-box;display:flex;gap:12px;align-items:center;width:100%;padding:15px 16px;cursor:pointer;flex-wrap:wrap}
+.cdoc>button:focus-visible{outline:2px solid var(--accent)}
+.cdoc .k{font:600 12px var(--sans);text-transform:uppercase;letter-spacing:.05em;color:var(--mute);min-width:130px}
+.cdoc .ti{font:600 18px/1.3 var(--serif);flex:1;min-width:180px}
+.cdoc .cv{font-size:18px;color:var(--mute);transition:transform .2s}
+.cdoc.open .cv{transform:rotate(180deg)}
+.cdoc .bd{display:none;padding:0 18px 16px;font:400 17px/1.65 var(--serif);border-top:1px solid var(--rule)}
+.cdoc.open .bd{display:block}
+.cdoc .bd p{margin:12px 0}.cdoc .bd ul{padding-left:20px}.cdoc .bd li{margin:6px 0}
+.cq{background:var(--page);border:1px solid var(--rule);border-radius:14px;padding:20px;margin:16px 0;scroll-margin-top:80px}
+.cqh{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.cwb{font:600 14px var(--sans);background:var(--tint);color:var(--accent);border-radius:99px;padding:5px 14px;text-decoration:none}
+.cwb:hover{text-decoration:underline}
+.mk{font:600 14px var(--sans);color:var(--mute)}
+.cst{margin-left:auto;font:700 15px var(--sans);color:var(--ok)}
+.cq .qt{font:500 19px/1.5 var(--serif);margin:8px 0 14px}
+.cq textarea{display:block;width:100%;min-height:180px;box-sizing:border-box;border:1px solid var(--rule);border-radius:10px;background:var(--paper);color:var(--ink);font:400 17px/1.6 var(--serif);padding:12px 14px;resize:vertical}
+.cq textarea:focus{outline:2px solid var(--accent);border-color:transparent}
+.wc{font:500 14px var(--sans);color:var(--mute)}
+.cq p.wc{margin:10px 0 0}
+.ans{font:400 17px/1.8 var(--serif);background:var(--paper);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;margin-top:6px}
+.snt{border-radius:5px;padding:2px 1px;transition:background .15s}
+.picking .snt{cursor:pointer;background:var(--tint);box-shadow:inset 0 -2px 0 var(--accent)}
+.picking .snt:hover{background:var(--soft)}
+.snt.lk{background:var(--okbg)}
+.snt sup{font:700 12px var(--sans);color:var(--ok);margin-left:3px}
+.pts{display:grid;gap:10px;margin:14px 0}
+.mpt{display:grid;grid-template-columns:30px minmax(0,1fr);gap:4px 10px;border:1px solid var(--rule);border-radius:12px;padding:12px 14px;font:400 16px/1.5 var(--sans)}
+.mpt .pn{font:700 14px var(--sans);width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--soft)}
+.mpt.yes .pn{background:var(--ok);color:var(--page)}.mpt.no .pn{background:var(--badbg);color:var(--bad)}
+.mpt .mpa{grid-column:2;display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px}
+.mpt.cur{outline:2px solid var(--accent);outline-offset:1px}
+.sbtn{font:600 14px var(--sans);border-radius:99px;padding:9px 16px;border:1px solid var(--rule);background:var(--page);color:var(--ink);cursor:pointer;min-height:40px}
+.sbtn:hover{border-color:var(--accent)}
+.sbtn.on{background:var(--accent);color:var(--page);border-color:var(--accent)}
+.cwq{background:var(--tint);border-radius:12px;padding:14px 16px;margin:14px 0;font:400 16px/1.55 var(--sans)}
+.score{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin:10px 0 8px}.score b{font:600 38px var(--serif)}
+.score span{font:500 15px var(--sans);color:var(--mute)}
+.miss{padding-left:20px;font:400 17px/1.55 var(--serif)}.miss li{margin:6px 0}
+.mdl summary{cursor:pointer;font:600 16px var(--sans);margin:14px 0 6px}
+.model{border-left:3px solid var(--accent);padding:4px 0 4px 16px;font:400 17px/1.7 var(--serif);margin:10px 0}
+.crow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.toolsw h2{font:600 26px var(--serif);margin:8px 0 14px}
+.tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-bottom:34px}
+.tool{display:block;background:var(--page);border:1px solid var(--rule);border-radius:14px;padding:20px;text-decoration:none;color:inherit}
+a.tool:hover{border-color:var(--accent)}
+.tool b{font:600 20px var(--serif);display:block;margin-bottom:6px}.tool p{margin:0 0 6px;color:var(--mute);font-size:15px;line-height:1.5}
+.tool .ttl{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.tool .ttl a{font:600 14px var(--sans);color:var(--accent);background:var(--tint);border-radius:99px;padding:6px 12px;text-decoration:none}
+.chcs{display:block;font:600 14px var(--sans);color:var(--accent);padding:6px 4px 12px 72px;border-bottom:1px solid var(--rule);text-decoration:none;margin-top:-1px}
+.chcs:hover{text-decoration:underline}
+.glf{width:100%;box-sizing:border-box;padding:13px 15px;border:1px solid var(--rule);border-radius:10px;background:var(--page);color:var(--ink);font:16px var(--sans);margin:6px 0 10px}
+.glL{font:700 15px var(--sans);color:var(--mute);margin-top:24px;border-bottom:2px solid var(--rule);padding-bottom:4px}
+.gl{border-bottom:1px solid var(--rule);padding:14px 2px}.gl b{font:600 19px var(--serif)}.gl p{margin:4px 0 6px;font:400 17px/1.6 var(--serif)}.gl a{font:600 14px var(--sans);color:var(--accent)}
+.cwc{background:var(--page);border:1px solid var(--rule);border-radius:14px;padding:20px;margin:14px 0;scroll-margin-top:90px}
+.cwc.hl{outline:2px solid var(--accent)}
+.cwc h3{font:600 23px var(--serif);margin:0 0 4px}.cwc p{margin:4px 0 12px;font:400 17px/1.6 var(--serif)}
+.cwc small{display:block;font:600 12px var(--sans);text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}
+.defpop a{display:inline-block;margin-top:8px;font:600 14px var(--sans);color:var(--accent)}
+</style>
+<section id="v-case" hidden><div class="wrap xv" id="caseV"></div></section>
+<section id="v-gloss" hidden><div class="wrap xv" id="glossV"></div></section>
+<section id="v-cw" hidden><div class="wrap xv" id="cwV"></div></section>
 <section id="v-lesson" hidden>
 <header class="opener" id="opener"></header>
 <div class="wrap reader"><nav class="rail" id="rail" aria-label="Sections"></nav><article id="text"></article></div>
@@ -502,7 +577,7 @@ body.hasboard .player .yourturn{display:none}
 .player .pbar{height:14px;background:none;position:relative;cursor:pointer;margin:0 6px 0}.player .pbar::before{content:"";position:absolute;left:0;right:0;top:5px;height:4px;border-radius:9px;background:var(--rule)}
 .player .pbar span{position:absolute;left:0;top:5px;height:4px;border-radius:9px;transition:width .4s linear}
 .player .pbar{height:30px;margin:-8px 6px -8px;touch-action:none;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}.player .pbar::before{top:13px}.player .pbar span{top:13px;pointer-events:none}.player .pbar span::after{content:"";position:absolute;right:-7px;top:50%;width:14px;height:14px;margin-top:-7px;border-radius:50%;background:var(--acc);box-shadow:0 1px 4px rgba(0,0,0,.3);transform:scale(.75);transition:transform .15s}.player .pbar:hover span::after,.player .pbar.drag span::after{transform:scale(1.15)}.player .pbar.drag span{transition:none}.player .pbar.drag::before{height:6px;top:12px}.player .pbar.drag span{height:6px;top:12px}
-.lload{font:500 16px var(--sans);color:var(--mut,#6b6f76);padding:40px 0;text-align:center}
+.lload{font:500 16px var(--sans);color:var(--mute);padding:40px 0;text-align:center}
 .ptime{display:flex;justify-content:space-between;margin:0 8px 4px;font:600 11.5px var(--sans);color:var(--mute);font-variant-numeric:tabular-nums}
 @media(max-width:430px){.player .pc{gap:2px!important;justify-content:space-between!important}.player button{width:40px;height:40px}.player .pp{width:50px;height:50px}.player .spd{min-width:46px;padding:0 8px}.player .slt{width:40px!important;height:40px!important}}
 #listen{position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:45;width:54px!important;height:54px!important;margin:0!important;background:var(--acc)!important;color:#fff!important;box-shadow:0 8px 22px #00000038;transition:opacity .25s,transform .25s}
@@ -807,6 +882,7 @@ const coverHTML=(u,cls='cover')=>`<div class="${cls}" style="background:${u.colo
 
 /* ---------- library ---------- */
 function renderHome(){
+  drawTools();
   $('#shelf').innerHTML=C.units.map(u=>{const s=stats(u);return`<a class="book" href="#${u.id}">${coverHTML(u)}<div><h3>${u.code}: ${u.title}</h3><p>${u.blurb}</p><div class="meter"><span style="width:${s.pct}%"></span></div><div class="mm">${s.done} of ${s.total} chapters read · ${s.rel} released</div></div></a>`}).join('');
   const nx=L.find(l=>!done[l.id])||L[L.length-1];
   if(!nx){$('#contCard').innerHTML='<div></div><div><h3>The first chapter is on its way</h3></div>';return}
@@ -830,17 +906,19 @@ let SRCH=null,srchP=null;
 function loadSearch(){return srchP||(srchP=fetch('search.json?v='+(window.LESSONS_V||'')).then(r=>{if(!r.ok)throw new Error('search '+r.status);return r.json()}).then(j=>SRCH=j).catch(e=>{srchP=null;throw e}))}
 const lessonP={};
 function loadLesson(l){if(l.blocks)return Promise.resolve(l);return lessonP[l.id]||(lessonP[l.id]=fetch('lessons/'+l.id+'.json?v='+(l.v||'')).then(r=>{if(!r.ok)throw new Error('lesson '+r.status);return r.json()}).then(full=>{Object.assign(l,full);return l}).catch(e=>{delete lessonP[l.id];throw e}))}
-{const pre=e=>{const a=e.target&&e.target.closest&&e.target.closest('a[href^="#lesson-"]');if(!a)return;const l=L.find(x=>x.id===a.getAttribute('href').slice(8));if(l&&!l.blocks)loadLesson(l).catch(()=>{})};document.addEventListener('pointerdown',pre,true);document.addEventListener('mouseover',pre,{passive:true});document.addEventListener('focusin',pre)}
+{const pre=e=>{const a=e.target&&e.target.closest&&e.target.closest('a[href^="#lesson-"]');if(!a)return;const l=L.find(x=>x.id===a.getAttribute('href').slice(8));if(l&&!l.blocks)loadLesson(l).catch(()=>{});if(!REFS)loadRefs().catch(()=>{})};document.addEventListener('pointerdown',pre,true);document.addEventListener('mouseover',pre,{passive:true});document.addEventListener('focusin',pre)}
 function srIndex(){const out=[];
   PATHS.forEach(p=>out.push({k:'Catalogue',t:p.t,d:p.d,h:p.live?'#'+p.id:'',soon:!p.live}));
   C.units.forEach(u=>{out.push({k:'Book',t:u.code+': '+u.title,d:u.blurb,h:'#'+u.id});
     topics(u).forEach(t=>{const l=byTopic[t.n];out.push({k:'Chapter '+t.n,t:t.t,d:u.code+' · Learning outcome '+t.lo.n,h:l?'#lesson-'+l.id:'#'+u.id,soon:!l})})});
   L.forEach(l=>out.push(...(l.blocks?lessonSrch(l):((SRCH&&SRCH[l.id])||[]))));
+  L.forEach(l=>{if(l.hasCase||l.case)out.push({k:'Case study · Chapter '+l.topic,t:'Case study: '+l.topicTitle,d:'Scenario questions with marking points and model answers.',h:'#case-'+l.id})});
+  if(REFS){REFS.gloss.forEach(g=>out.push({k:'Glossary',t:g.t,d:g.d,h:'#glossary'}));REFS.cmdw.forEach(c=>out.push({k:'Command word',t:c.w,d:c.m,h:'#cw-'+c.k}))}
   return out}
 function openSearch(){if($('.srwrap'))return;const w=document.createElement('div');w.className='srwrap';
   w.innerHTML='<div class="srbox" role="dialog" aria-label="Search"><div class="srin"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/></svg><input type="search" placeholder="Search courses, chapters and topics" aria-label="Search"><button class="srx" aria-label="Close search">Esc</button></div><div class="srres"></div></div>';
   document.body.append(w);const inp=w.querySelector('input'),res=w.querySelector('.srres'),IX=srIndex();
-  if(!SRCH&&L.some(l=>!l.blocks))loadSearch().then(()=>{if(!w.isConnected)return;IX.splice(0,IX.length,...srIndex());show(inp.value)}).catch(()=>{});
+  if((!SRCH&&L.some(l=>!l.blocks))||!REFS)Promise.all([SRCH||!L.some(l=>!l.blocks)?null:loadSearch().catch(()=>null),REFS?null:loadRefs().catch(()=>null)]).then(()=>{if(!w.isConnected)return;IX.splice(0,IX.length,...srIndex());show(inp.value)});
   const show=q=>{q=q.trim().toLowerCase();if(!q){res.innerHTML='<p class="srhint">Try “reasonably practicable”, “negligence”, “fire” or “DI2”.</p>';return}
     const ws=q.split(/\s+/);const hits=IX.map(it=>{const hay=(it.t+' '+it.d).toLowerCase();if(!ws.every(x=>hay.includes(x)))return null;let sc=(it.t.toLowerCase().includes(q)?10:0)+(it.deep?0:3);return{...it,sc}}).filter(Boolean).sort((a,b)=>b.sc-a.sc).slice(0,24);
     if(!hits.length){res.innerHTML='<p class="srhint">Nothing found yet. New chapters are added regularly.</p>';return}
@@ -849,6 +927,92 @@ function openSearch(){if($('.srwrap'))return;const w=document.createElement('div
   inp.addEventListener('input',()=>show(inp.value));w.querySelector('.srx').onclick=closeSearch;show('');setTimeout(()=>inp.focus(),30)}
 function closeSearch(){const w=$('.srwrap');if(w){w.classList.add('out');setTimeout(()=>w.remove(),180)}}
 addEventListener('keydown',e=>{if(e.key==='Escape'&&$('.srwrap'))closeSearch();if((e.key==='/'&&!/input|textarea/i.test(document.activeElement.tagName))||((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k')){e.preventDefault();openSearch()}});
+
+/* ---------- study tools: glossary, command words, case studies ---------- */
+let REFS=null,refsP=null,REFS_FAIL=false,GL={},CW={};
+function loadRefs(){return refsP||(refsP=fetch('refs.json?v='+(window.REFS_V||'')).then(r=>{if(!r.ok)throw new Error('refs '+r.status);return r.json()}).then(j=>{REFS=j;REFS_FAIL=false;GL={};j.gloss.forEach(g=>GL[g.k]=g);CW={};j.cmdw.forEach(c=>CW[c.k]=c);return j}).catch(e=>{refsP=null;REFS_FAIL=true;throw e}))}
+const reEsc=t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+/* underline the first use of each glossary term taught in this chapter, inside ordinary paragraphs only */
+function wrapTerms(l){if(!REFS)return;const have=new Set($$('#text dfn').map(d=>d.textContent.trim().toLowerCase()));const paras=$$('#text .blk').filter(b=>{const bl=l.blocks[+b.id.slice(1)];return bl&&bl.type==='text'}).flatMap(b=>[...b.querySelectorAll('p,li')]);
+  REFS.gloss.forEach(g=>{if(g.ch!==l.id||!g.al||!g.al.length||g.al.some(a=>have.has(a.toLowerCase())))return;const re=new RegExp('\\b('+g.al.map(reEsc).join('|')+')\\b','i');
+    for(const p of paras){const w=document.createTreeWalker(p,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.parentElement&&n.parentElement.closest('dfn,a,button')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});let n;
+      while((n=w.nextNode())){const m=re.exec(n.nodeValue);if(!m)continue;const mid=n.splitText(m.index);mid.splitText(m[0].length);const d=document.createElement('dfn');d.dataset.g=g.k;d.textContent=mid.nodeValue;mid.replaceWith(d);return}}})}
+/* case-study answers: e360case = {chapter:{question:{st,a,a2,links,cwok,score,t,rq}}} */
+let CS={};try{CS=JSON.parse(localStorage.getItem('e360case')||'{}')}catch(e){}
+const saveCS=()=>{try{localStorage.setItem('e360case',JSON.stringify(CS))}catch(e){}};
+const qState=(cid,qid)=>{CS[cid]=CS[cid]||{};return CS[cid][qid]=CS[cid][qid]||{st:'write',a:''}};
+const words=t=>(String(t||'').trim().match(/\S+/g)||[]).length;
+const splitSent=t=>{const out=[];String(t||'').split(/\n+/).forEach(par=>{(par.match(/[^.!?]+[.!?]+["'’”)\]]*|[^.!?]+$/g)||[]).forEach(x=>{if(x.trim())out.push(x.trim())})});return out};
+let PICK=null,CASEL=null;
+const caseQ=id=>CASEL&&CASEL.case&&CASEL.case.qs.find(q=>q.id===id);
+function renderCase(id){const l=L.find(x=>x.id===id),V=$('#caseV');if(!l){goHome();return}CASEL=null;PICK=null;
+  if(!l.blocks||!REFS){V.innerHTML='<p class="lload" aria-live="polite">Loading case study…</p>';
+    Promise.all([loadLesson(l),loadRefs()]).then(()=>{if(location.hash==='#case-'+id)renderCase(id)}).catch(()=>{if(location.hash!=='#case-'+id)return;
+      V.innerHTML='<p class="lload">This case study could not load. Check your connection and try again.</p><p class="lload"><button class="btn line" id="cretry">Try again</button></p>';$('#cretry').onclick=()=>renderCase(id)});return}
+  const c=l.case,u=U[l.unit];if(!c){V.innerHTML='<p class="lload">There is no case study for this chapter yet.</p>';return}
+  CASEL=l;const tot=c.qs.reduce((a,q)=>a+q.marks,0);
+  V.innerHTML=`<div class="crumb"><a href="#nebosh">NEBOSH Diploma</a> / <a href="#${u.id}">${u.code} ${esc(u.title)}</a> / <a href="#lesson-${l.id}">Chapter ${l.topic}</a></div>
+  <div class="num">Case study · Chapter ${l.topic} ${esc(l.topicTitle)}</div><h1>${esc(c.title)}</h1><p class="dek">${esc(c.intro)}</p>
+  <div class="xnote"><b>How this works.</b> Read the scenario pack, then answer each question in your own words, as you would in a DI2 or DI3 case study. When you check an answer, you match each marking point to the sentence in your answer that makes it. A point you cannot find in your answer does not score. Then compare with the model answer and improve your own. Your answers are saved as you type.</div>
+  <div id="csum"></div>
+  <h2>Scenario pack</h2><div class="cdocs">${c.docs.map((d,i)=>`<div class="cdoc${i===0?' open':''}"><button aria-expanded="${i===0}" data-cdoc="${i}"><span class="k">${esc(d.kind)}</span><span class="ti">${esc(d.t)}</span><span class="cv" aria-hidden="true">▾</span></button><div class="bd">${d.html}</div></div>`).join('')}</div>
+  <h2>Questions<span class="mk">${tot} marks</span></h2>${c.qs.map(q=>`<div class="cq" id="cq-${q.id}"></div>`).join('')}
+  <div class="crow" style="margin-top:28px"><a class="cta ghost" href="#lesson-${l.id}">← Back to chapter ${l.topic}</a><a class="cta ghost" href="#commandwords">Command words guide</a></div>`;
+  c.qs.forEach(q=>drawQ(l,q));caseSum(l)}
+function caseSum(l){const c=l.case,s=CS[l.id]||{},dq=c.qs.filter(q=>s[q.id]&&s[q.id].score!=null),got=dq.reduce((a,q)=>a+s[q.id].score,0),max=dq.reduce((a,q)=>a+q.marks,0),el=$('#csum');
+  if(el)el.innerHTML=dq.length?`<p class="mk" style="margin:14px 0 0">${dq.length} of ${c.qs.length} questions checked · ${got} of ${max} marks on those</p>`:''}
+function drawQ(l,q){const el=$('#cq-'+q.id);if(!el)return;const S=qState(l.id,q.id),cw=CW[q.cw]||{w:q.cw,c:'',n:''},n=l.case.qs.indexOf(q)+1;
+  const head=`<div class="cqh"><a class="cwb" href="#cw-${q.cw}" title="What this command word asks for">${esc(cw.w)}</a><span class="mk">${q.marks} mark${q.marks>1?'s':''}</span><span class="cst">${S.score!=null?S.score+'/'+q.marks:''}</span></div><div class="qt">${n}. ${esc(q.q)}</div>`;
+  if(S.st==='write'){el.innerHTML=head+`<textarea data-qa="${q.id}" aria-label="Your answer to question ${n}" placeholder="Write your answer here. Aim for one point per sentence.">${esc(S.a||'')}</textarea><div class="crow"><button class="btn" data-qchk="${q.id}">Check my answer</button><span class="wc" data-wc="${q.id}">${words(S.a)} words</span></div><p class="wc">The marking points stay hidden until you have written your answer.</p>`;return}
+  const sents=splitSent(S.a);S.links=S.links||{};const by={};Object.entries(S.links).forEach(([j,si])=>{if(si>=0)(by[si]=by[si]||[]).push(+j+1)});
+  const picking=PICK&&PICK.q===q.id;
+  const ansH=`<div class="ans${picking?' picking':''}">${sents.map((x,i)=>`<span class="snt${by[i]?' lk':''}" data-snt="${i}" data-sq="${q.id}"${picking?' role="button" tabindex="0"':''}>${esc(x)}${by[i]?`<sup>${by[i].join(',')}</sup>`:''}</span> `).join('')}</div>`;
+  if(S.st==='mark'){const all=q.pts.every((p,j)=>S.links[j]!==undefined),ready=all&&S.cwok!=null;
+    el.innerHTML=head+`${picking?`<p class="cwq" style="margin:8px 0"><b>Point ${PICK.j+1}:</b> ${esc(q.pts[PICK.j])}<br>Tap the sentence in your answer that makes this point.</p>`:''}<p class="wc">Your answer</p>${ansH}<p style="margin:16px 0 4px;font-size:16px"><b>Marking points.</b> For each point, tap <i>Find it</i>, then tap the sentence in your answer that makes the point. If your answer doesn't make it, choose <i>Not in my answer</i>.</p>
+    <div class="pts">${q.pts.map((p,j)=>{const v=S.links[j],cls=v===undefined?'':(v>=0?'yes':'no'),on=picking&&PICK.j===j;return`<div class="mpt ${cls}${on?' cur':''}"><span class="pn">${j+1}</span><span>${esc(p)}</span><div class="mpa">${on?`<span class="wc">Now tap the sentence in your answer that makes this point.</span><button class="sbtn" data-pcancel="${q.id}">Cancel</button>`:`<button class="sbtn${v>=0?' on':''}" data-pfind="${q.id}:${j}">${v>=0?'Found · change':'Find it'}</button><button class="sbtn${v===-1?' on':''}" data-pno="${q.id}:${j}">Not in my answer</button>`}</div></div>`}).join('')}</div>
+    <div class="cwq"><b>Command word check: ${esc(cw.w)}.</b> ${esc(cw.c)}<div class="crow" style="margin-top:10px"><button class="sbtn${S.cwok===true?' on':''}" data-cwok="${q.id}:1">Yes</button><button class="sbtn${S.cwok===false?' on':''}" data-cwok="${q.id}:0">Not really</button></div></div>
+    <div class="crow"><button class="btn" data-qscore="${q.id}"${ready?'':' disabled'}>See my score</button><button class="btn line" data-qedit="${q.id}">Edit my answer</button></div>${ready?'':'<p class="wc">Decide every point and answer the command word check to see your score.</p>'}`;return}
+  const missed=q.pts.filter((p,j)=>!(S.links[j]>=0));
+  el.innerHTML=head+`<div class="score"><b>${S.score}/${q.marks}</b><span>${q.pts.length-missed.length} of ${q.pts.length} marking points found in your answer${q.pts.length>q.marks?`, up to ${q.marks} marks available`:''}</span></div>
+  ${S.cwok===false?`<p class="cwq">You said your answer doesn't fully do what <b>${esc(cw.w)}</b> asks. ${esc(cw.n)} Examiners may hold back marks when an answer doesn't meet the command word.</p>`:''}
+  ${missed.length?`<p style="margin:12px 0 4px"><b>Points to add</b></p><ul class="miss">${missed.map(p=>`<li>${esc(p)}</li>`).join('')}</ul>`:'<p>You found every marking point.</p>'}
+  <details class="mdl"${missed.length?' open':''}><summary>Model answer</summary><div class="model">${esc(q.model)}</div></details>
+  <p style="margin:18px 0 6px"><b>Improve your answer</b></p><textarea data-qa2="${q.id}" aria-label="Improve your answer to question ${n}">${esc(S.a2||S.a)}</textarea>
+  <div class="crow"><button class="btn" data-qremark="${q.id}">Check the improved answer</button><button class="btn line" data-qreset="${q.id}">Start this question again</button></div>`}
+document.addEventListener('input',e=>{const t=e.target;if(!CASEL||!t.dataset)return;
+  if(t.dataset.qa){const S=qState(CASEL.id,t.dataset.qa);S.a=t.value;S.t=Date.now();saveCS();const w=$(`[data-wc="${t.dataset.qa}"]`);if(w)w.textContent=words(t.value)+' words'}
+  else if(t.dataset.qa2){const S=qState(CASEL.id,t.dataset.qa2);S.a2=t.value;S.t=Date.now();saveCS()}});
+function caseClick(t){const d=t.dataset,cid=CASEL.id,pr=v=>{const [q,j]=v.split(':');return[q,+j]};
+  if(d.cdoc!=null){const c=t.parentElement,o=!c.classList.contains('open');c.classList.toggle('open',o);t.setAttribute('aria-expanded',o);return}
+  if(d.qchk){const q=caseQ(d.qchk),S=qState(cid,q.id);if(words(S.a)<15){toastMsg('Write at least 15 words before checking your answer.');return}S.st='mark';S.links={};S.cwok=null;S.score=null;PICK=null;saveCS();drawQ(CASEL,q);return}
+  if(d.pfind){const [qid,j]=pr(d.pfind);PICK={q:qid,j};drawQ(CASEL,caseQ(qid));const a=$('#cq-'+qid+' .cwq');if(a)a.scrollIntoView({block:'start',behavior:'smooth'});return}
+  if(d.pcancel){PICK=null;drawQ(CASEL,caseQ(d.pcancel));return}
+  if(d.pno){const [qid,j]=pr(d.pno),S=qState(cid,qid);S.links[j]=-1;PICK=null;saveCS();drawQ(CASEL,caseQ(qid));return}
+  if(d.snt!=null){if(!PICK||PICK.q!==d.sq)return;const qid=PICK.q,S=qState(cid,qid);S.links[PICK.j]=+d.snt;PICK=null;saveCS();drawQ(CASEL,caseQ(qid));return}
+  if(d.cwok){const [qid,v]=pr(d.cwok),S=qState(cid,qid);S.cwok=v===1;saveCS();drawQ(CASEL,caseQ(qid));return}
+  if(d.qscore){const q=caseQ(d.qscore),S=qState(cid,q.id);if(!q.pts.every((p,j)=>S.links[j]!==undefined)||S.cwok==null)return;
+    S.score=Math.min(q.marks,q.pts.filter((p,j)=>S.links[j]>=0).length);S.st='done';S.t=Date.now();S.rq=S.score/q.marks<0.6?{f:q.q,a:q.pts}:null;saveCS();drawQ(CASEL,q);caseSum(CASEL);try{studied()}catch(e){}return}
+  if(d.qedit){const q=caseQ(d.qedit),S=qState(cid,q.id);S.st='write';PICK=null;saveCS();drawQ(CASEL,q);return}
+  if(d.qremark){const q=caseQ(d.qremark),S=qState(cid,q.id),a=S.a2||S.a;if(words(a)<15){toastMsg('Write at least 15 words before checking your answer.');return}
+    S.a=a;S.a2='';S.st='mark';S.links={};S.cwok=null;PICK=null;saveCS();drawQ(CASEL,q);$('#cq-'+q.id).scrollIntoView({behavior:'smooth',block:'start'});return}
+  if(d.qreset){if(d.arm!=='1'){d.arm='1';const o=t.textContent;t.textContent='Tap again to clear your answer';setTimeout(()=>{if(t.isConnected){t.textContent=o;delete t.dataset.arm}},3500);return}
+    const q=caseQ(d.qreset);CS[cid][q.id]={st:'write',a:'',t:Date.now()};saveCS();drawQ(CASEL,q);caseSum(CASEL);return}}
+document.addEventListener('click',e=>{if(!CASEL||$('#v-case').hidden)return;const t=e.target.closest('[data-cdoc],[data-qchk],[data-pfind],[data-pno],[data-pcancel],[data-snt],[data-cwok],[data-qscore],[data-qedit],[data-qremark],[data-qreset]');if(t)caseClick(t)});
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&CASEL&&e.target.dataset&&e.target.dataset.snt!=null&&PICK){e.preventDefault();caseClick(e.target)}});
+function renderGloss(){const V=$('#glossV');
+  if(!REFS){V.innerHTML='<p class="lload">Loading glossary…</p>';loadRefs().then(()=>{if(location.hash==='#glossary')renderGloss()}).catch(()=>{V.innerHTML='<p class="lload">The glossary could not load. Check your connection and try again.</p>'});return}
+  const gs=[...REFS.gloss].sort((a,b)=>a.t.localeCompare(b.t));
+  V.innerHTML=`<div class="crumb"><a href="#nebosh">NEBOSH Diploma</a> / Glossary</div><h1>Glossary</h1><p class="dek">Key terms from the chapters released so far. In a chapter, tap any term with a dotted underline to see what it means.</p><input class="glf" type="search" placeholder="Filter terms" aria-label="Filter terms"><div id="glList"></div>`;
+  const draw=f=>{f=f.trim().toLowerCase();let last='';$('#glList').innerHTML=gs.filter(g=>!f||(g.t+' '+g.d).toLowerCase().includes(f)).map(g=>{const c0=g.t[0].toUpperCase(),hd=c0!==last?`<div class="glL">${c0}</div>`:'';last=c0;const l=L.find(x=>x.id===g.ch);return hd+`<div class="gl" id="gl-${g.k}"><b>${esc(g.t)}</b><p>${esc(g.d)}</p>${l?`<a href="#lesson-${l.id}">Chapter ${l.topic}: ${esc(l.topicTitle)}</a>`:''}</div>`}).join('')||'<p class="lload">No terms match.</p>'};
+  draw('');V.querySelector('.glf').addEventListener('input',e=>draw(e.target.value))}
+function renderCW(k){const V=$('#cwV');
+  if(!REFS){V.innerHTML='<p class="lload">Loading…</p>';loadRefs().then(()=>{const h=location.hash.slice(1);if(h==='commandwords'||h.startsWith('cw-'))renderCW(k)}).catch(()=>{V.innerHTML='<p class="lload">This page could not load. Check your connection and try again.</p>'});return}
+  V.innerHTML=`<div class="crumb"><a href="#nebosh">NEBOSH Diploma</a> / Command words</div><h1>Command words</h1><p class="dek">Every NEBOSH Diploma question starts with a command word, which tells you what kind of answer earns the marks. Writing a description when the question says "explain" is one of the most common ways to lose marks.</p>
+  <div class="xnote">These are plain-English summaries. For the official definitions, see <a href="${REFS.cwsrc.u}" target="_blank" rel="noopener">${esc(REFS.cwsrc.t)}</a>.</div>
+  ${REFS.cmdw.map(c=>`<div class="cwc${c.k===k?' hl':''}" id="cw-${c.k}"><h3>${esc(c.w)}</h3><p>${esc(c.m)}</p><small>What your answer needs</small><p>${esc(c.n)}</p><small>Check your answer</small><p>${esc(c.c)}</p></div>`).join('')}`;
+  if(k)setTimeout(()=>{const e=$('#cw-'+k);if(e)e.scrollIntoView({block:'start'})},80)}
+function drawTools(){const el=$('#tools');if(!el)return;const cs=L.filter(l=>l.hasCase||l.case);
+  el.innerHTML=`<div class="tool"><b>Case studies</b><p>One for each chapter, in the style of the DI2 and DI3 case studies, with marking points and model answers.</p><div class="ttl">${cs.map(l=>`<a href="#case-${l.id}">Chapter ${l.topic}</a>`).join('')||'<span>Coming soon</span>'}</div></div><a class="tool" href="#commandwords"><b>Command words</b><p>What "explain", "describe", "outline" and the other command words ask you to do.</p></a><a class="tool" href="#glossary"><b>Glossary</b><p>Key terms from every chapter, in plain English.</p></a>`}
 
 /* ---------- accounts (Supabase) ---------- */
 let authReady=false,gateOpen=false;
@@ -861,7 +1025,7 @@ function gateBlocks(h){if(!needsAccount(h)||sbUser)return false;
   authModal('up',true);return true}
 function afterSignIn(){$$('.gatew').forEach(w=>w.remove());let want='';try{want=sessionStorage.getItem('e360want')||'';sessionStorage.removeItem('e360want')}catch(e){}if(want){closeAuth();location.hash=want}}
 const SB_URL='https://jvyguspplasdmgwpiyri.supabase.co',SB_KEY='sb_publishable_gv4DILSMKl9JaObZku-etw_cbeqVfM0';
-const AKEYS=['e360done','e360pos','e360rev','e360days','e360set'];
+const AKEYS=['e360done','e360pos','e360rev','e360days','e360set','e360case'];
 let SBC=null,sbUser=null,lastSent='';
 function localBundle(){const o={};AKEYS.forEach(k=>{try{const v=localStorage.getItem(k);if(v)o[k]=JSON.parse(v)}catch(e){}});return o}
 function mergeBundles(a,b){const o={...a};
@@ -869,6 +1033,7 @@ function mergeBundles(a,b){const o={...a};
   const pa=a.e360pos||{},pb=b.e360pos||{};o.e360pos={...pa};Object.keys(pb).forEach(k=>{if(!pa[k]||(pb[k].t||0)>(pa[k].t||0))o.e360pos[k]=pb[k]});
   if(a.e360rev||b.e360rev){if(Array.isArray(a.e360rev)||Array.isArray(b.e360rev))o.e360rev=(a.e360rev||[]).length>=(b.e360rev||[]).length?a.e360rev:b.e360rev;else o.e360rev={...(b.e360rev||{}),...(a.e360rev||{})}}
   if(a.e360days||b.e360days){if(Array.isArray(a.e360days)||Array.isArray(b.e360days))o.e360days=[...new Set([...(a.e360days||[]),...(b.e360days||[])])];else o.e360days={...(b.e360days||{}),...(a.e360days||{})}}
+  if(a.e360case||b.e360case){const A=a.e360case||{},B=b.e360case||{},m={};new Set([...Object.keys(A),...Object.keys(B)]).forEach(c=>{m[c]={...(A[c]||{})};Object.entries(B[c]||{}).forEach(([q,v])=>{const x=m[c][q];if(!x||(v&&(v.t||0)>(x.t||0)))m[c][q]=v})});o.e360case=m}
   o.e360set=a.e360set||b.e360set;Object.keys(o).forEach(k=>{if(o[k]==null)delete o[k]});return o}
 async function pushProgress(force){if(!SBC||!sbUser)return;try{savePos(true)}catch(e){}const data=localBundle(),j=JSON.stringify(data);if(!force&&j===lastSent)return;
   const {error}=await SBC.from('progress').upsert({user_id:sbUser.id,data,updated_at:new Date().toISOString()});if(!error){lastSent=j;syncNote()}}
@@ -923,7 +1088,7 @@ function renderHub(){const s=C.units.reduce((a,u)=>{const x=stats(u);a.rel+=x.re
 
 /* ---------- book contents ---------- */
 function renderUnit(id){const u=U[id],s=stats(u);
-  $('#tocV').innerHTML=`<div>${coverHTML(u)}</div><div><h1>${u.code}: ${u.title}</h1><p class="dek">${u.blurb}</p><p class="as">${u.assess} ${s.rel} of ${s.total} chapters released · ${s.done} read</p>${u.los.map(lo=>`<div class="part"><h2>Learning outcome ${lo.n} · <span>${lo.t}</span></h2>${lo.topics.map(t=>{const l=byTopic[t.n],st=l?(done[l.id]?'done':'open'):'soon',lab={done:'Read',open:'Open',soon:'Coming soon'}[st];const inner=`<span class="n">${t.n}</span><span class="t">${t.t}</span><span class="s ${st}">${lab}</span>`;return l?`<a class="ch" href="#lesson-${l.id}">${inner}</a>`:`<div class="ch">${inner}</div>`}).join('')}</div>`).join('')}</div>`}
+  $('#tocV').innerHTML=`<div>${coverHTML(u)}</div><div><h1>${u.code}: ${u.title}</h1><p class="dek">${u.blurb}</p><p class="as">${u.assess} ${s.rel} of ${s.total} chapters released · ${s.done} read</p>${u.los.map(lo=>`<div class="part"><h2>Learning outcome ${lo.n} · <span>${lo.t}</span></h2>${lo.topics.map(t=>{const l=byTopic[t.n],st=l?(done[l.id]?'done':'open'):'soon',lab={done:'Read',open:'Open',soon:'Coming soon'}[st];const inner=`<span class="n">${t.n}</span><span class="t">${t.t}</span><span class="s ${st}">${lab}</span>`;return l?`<a class="ch" href="#lesson-${l.id}">${inner}</a>`+(l.hasCase||l.case?`<a class="chcs" href="#case-${l.id}">Case study for chapter ${t.n} →</a>`:''):`<div class="ch">${inner}</div>`}).join('')}</div>`).join('')}</div>`}
 
 /* ---------- review ---------- */
 const DAY=864e5,today=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime()};
@@ -931,7 +1096,9 @@ let rev={},days=[];try{rev=JSON.parse(localStorage.getItem('e360rev')||'{}');day
 const saveRev=()=>{try{localStorage.setItem('e360rev',JSON.stringify(rev));localStorage.setItem('e360days',JSON.stringify(days))}catch(e){}};
 function studied(){const t=today();if(!days.includes(t)){days.push(t);days=days.slice(-400);saveRev()}}
 function streak(){let n=0,t=today();const s=new Set(days);if(!s.has(t))t-=DAY;while(s.has(t)){n++;t-=DAY}return n}
-function cards(){const o=[];L.forEach(l=>{if(!done[l.id])return;(l.blocks?lessonCards(l):(l.fc||[])).forEach(([k,j,f,a])=>o.push({id:`${l.id}-${k}-${j}`,f,a,l}))});return o}
+function cards(){const o=[];L.forEach(l=>{if(!done[l.id])return;(l.blocks?lessonCards(l):(l.fc||[])).forEach(([k,j,f,a])=>o.push({id:`${l.id}-${k}-${j}`,f,a,l}))});
+  try{Object.entries(CS).forEach(([cid,qs])=>{const l=L.find(x=>x.id===cid);if(!l)return;Object.entries(qs||{}).forEach(([qid,S])=>{if(S&&S.rq&&S.rq.f)o.push({id:`${cid}-case-${qid}`,f:'Case study: '+esc(S.rq.f),a:'Key points:<ul>'+(S.rq.a||[]).map(p=>'<li>'+esc(p)+'</li>').join('')+'</ul>',l})})})}catch(e){}
+  return o}
 let rq=[],rshow=false;
 function renderReview(){const cs=cards(),t=today();rq=cs.filter(c=>!rev[c.id]||rev[c.id].due<=t);
   $('#rstat').innerHTML=`<div><b>${rq.length}</b>due today</div><div><b>${cs.length}</b>cards unlocked</div><div><b>${cs.filter(c=>rev[c.id]&&rev[c.id].box>=3).length}</b>well learned</div><div><b>${streak()}</b>day streak</div>`;drawCard()}
@@ -979,10 +1146,10 @@ const mq=matchMedia('(max-width:900px)');
 const paged=()=>document.body.classList.contains('paged');
 function renderLesson(id){
   const l=L.find(x=>x.id===id);if(!l){goHome();return}
-  if(!l.blocks){cur=null;pages=[];const u=U[l.unit]||{};
+  if(!l.blocks||(!REFS&&!REFS_FAIL)){cur=null;pages=[];const u=U[l.unit]||{};
     $('#opener').innerHTML=`<div class="wrap"><div><div class="crumb"><a href="#nebosh">NEBOSH Diploma</a> / <a href="#${u.id}">${u.code} ${u.title}</a></div><div class="num">Chapter ${l.topic}</div><h1>${l.topicTitle}</h1><p class="dek">${l.dek}</p></div></div>`;
     $('#rail').innerHTML='';$('#text').innerHTML='<p class="lload" aria-live="polite">Loading chapter…</p>';
-    loadLesson(l).then(()=>{if(location.hash==='#lesson-'+id&&!$('#v-lesson').hidden)renderLesson(id)}).catch(()=>{if(location.hash!=='#lesson-'+id)return;
+    Promise.all([loadLesson(l),loadRefs().catch(()=>null)]).then(()=>{if(location.hash==='#lesson-'+id&&!$('#v-lesson').hidden)renderLesson(id)}).catch(()=>{if(location.hash!=='#lesson-'+id)return;
       $('#text').innerHTML='<p class="lload">This chapter could not load. Check your connection and try again.</p><p class="lload"><button class="btn line" id="lretry">Try again</button></p>';$('#lretry').onclick=()=>renderLesson(id)});
     return}
   cur=l;figN=0;exN=0;secN=0;qc={};doneB=new Set();
@@ -1000,10 +1167,11 @@ function renderLesson(id){
   drawEnd();
   $$('[data-calc]').forEach(w=>calc(w.dataset.calc));$$('[data-bal]').forEach(w=>bal(w.dataset.bal));
   $$('[data-refl]').forEach(t=>{try{t.value=localStorage.getItem('e360r-'+l.id+'-'+t.dataset.refl)||''}catch(e){}});
+  wrapTerms(l);
   showPage(0,true);watch();resumeAt(l);
 }
 function drawEnd(){const l=cur,d=done[l.id],e=$('#endch'),pv=L.find(x=>x.id===e.dataset.pv),nx=L.find(x=>x.id===e.dataset.nx);
-  e.innerHTML=`${d?`<p><b>You finished this chapter</b> on ${new Date(d.at).toLocaleDateString('en-GB')}${d.score!=null?` · end-of-chapter score ${d.score}%`:''}. Its recall cards are in your review deck.</p><div class="row"><button class="btn line" id="undo">Mark as unread</button>`:`<p><b>End of chapter ${l.topic}.</b> Mark it as read to update your progress and add its recall cards to your review deck.</p><div class="row"><button class="btn" id="mark">Mark chapter as read</button>`}${nx?`<a class="cta ghost" href="#lesson-${nx.id}">Next: Chapter ${nx.topic} →</a>`:`<a class="cta ghost" href="#${l.unit}">Back to contents</a>`}${pv?`<a class="cta ghost" href="#lesson-${pv.id}">← Chapter ${pv.topic}</a>`:''}</div>`}
+  e.innerHTML=`${d?`<p><b>You finished this chapter</b> on ${new Date(d.at).toLocaleDateString('en-GB')}${d.score!=null?` · end-of-chapter score ${d.score}%`:''}. Its recall cards are in your review deck.</p><div class="row"><button class="btn line" id="undo">Mark as unread</button>`:`<p><b>End of chapter ${l.topic}.</b> Mark it as read to update your progress and add its recall cards to your review deck.</p><div class="row"><button class="btn" id="mark">Mark chapter as read</button>`}${l.case?`<a class="cta ghost" href="#case-${l.id}">Case study for this chapter →</a>`:''}${nx?`<a class="cta ghost" href="#lesson-${nx.id}">Next: Chapter ${nx.topic} →</a>`:`<a class="cta ghost" href="#${l.unit}">Back to contents</a>`}${pv?`<a class="cta ghost" href="#lesson-${pv.id}">← Chapter ${pv.topic}</a>`:''}</div>`}
 async function setDone(id,val){if(val)done[id]=val;else delete done[id];saveLocal();if(db&&uid){try{const r=db.doc(`data/users/${uid}/${id}`);val?await r.set(val):await r.delete()}catch(e){}}}
 
 /* paging (phones and tablets) */
@@ -1555,9 +1723,9 @@ document.addEventListener('click',e=>{const t=e.target;
   const sk=t.closest('[data-sk]');if(sk){if(sk.dataset.sk==='style'){SET.style=sk.dataset.sv;applySet();if(AU.on)stopAudio();openSet();return}if(sk.dataset.sk==='rvoice'&&FM.on&&FM.state==='playing'){SET.rvoice=sk.dataset.sv;applySet();refreshSet();fdraw(FM.sc,FM.ln);fplay(FM.sc,FM.ln);return}const k=sk.dataset.sk,v=sk.dataset.sv;SET[k]=(k==='size'||k==='rate')?+v:v;if(k==='engine'){if(engine()==='claude'&&SET.rate>1.5)SET.rate=1.5;applySet();if(AU.on)stopAudio();openSet();return}applySet();refreshSet();if(AU.on){if(k==='rate'&&AU.engine==='rec'&&AU.state==='playing')ENG.rec.rate(SET.rate);else if(k==='rate'&&AU.engine==='claude'&&AU.state==='playing')ENG.claude.rate(SET.rate);else if((k==='voice'||k==='bvoice'||k==='rvoice'||k==='rate')&&AU.state==='playing')playFrom(AU.page,AU.idx);else if(k==='style'){stopAudio()}playerUI()}return}
   const sw2=t.closest('[data-sw2]');if(sw2){SET.engine=SET.engine==='device'?'auto':'device';applySet();sw2.setAttribute('aria-checked',SET.engine==='device');if(AU.on&&AU.state==='playing'){stopAudio()}return}
   const swb=t.closest('[data-sw]');if(swb){const k=swb.dataset.sw;SET[k]=!SET[k];applySet();refreshSet();if(k==='explain'&&!SET.explain)clearSent();if(k==='pages')applyMode();if(k==='readfirst'&&AU.on)stopAudio();if(k==='pauseEx'&&AU.on)playerUI();if(k==='slides'&&!SET.slides)boardHide();return}
-  if($('.xw:not(.out)')&&!t.closest('.xw,.xbar')){const ob=$('.xw:not(.out) .xpl'),pp=t.closest('#text .blk>p, #text .blk>ul>li, #text .blk>ol>li');let same=false;if(pp&&ob){const h=sentenceAt(pp,e.clientX,e.clientY);same=!!h&&h.txt===ob._s}clearSent();if(!pp||same)return}
+  if($('.xw:not(.out)')&&!t.closest('.xw,.xbar')){const ob=$('.xw:not(.out) .xpl'),pp=t.closest('#text .blk>p, #text .blk>ul>li, #text .blk>ol>li');let same=false;if(pp&&ob){const h=sentenceAt(pp,e.clientX,e.clientY);same=!!h&&h.txt===ob._s}clearSent();if(!pp||(same&&!t.closest('dfn')))return}
   const xm=t.closest('[data-xm]');if(xm){const box=$('.xpl');if(!box)return;if(xm.dataset.xm==='close'){clearSent();return}if(xm.dataset.xm==='tu'){explainHere(box._el);return}showMode(box,xm.dataset.xm);return}
-  const df=t.closest('dfn');if(df){const p=df.closest('p,li')||df.parentNode,nx=p.nextElementSibling;if(nx&&nx.classList.contains('defpop')&&nx.dataset.t===df.textContent){nx.remove();return}$$('.defpop').forEach(x=>x.remove());const d=document.createElement('div');d.className='defpop';d.dataset.t=df.textContent;d.innerHTML=`<b></b><span></span>`;d.querySelector('b').textContent=df.textContent;d.querySelector('span').textContent=df.dataset.d||'';p.after(d);return}
+  const df=t.closest('dfn');if(df){const p=df.closest('p,li')||df.parentNode,nx=p.nextElementSibling;if(nx&&nx.classList.contains('defpop')&&nx.dataset.t===df.textContent){nx.remove();return}$$('.defpop').forEach(x=>x.remove());const d=document.createElement('div');d.className='defpop';d.dataset.t=df.textContent;d.innerHTML=`<b></b><span></span><br><a href="#glossary">Open the glossary</a>`;d.querySelector('b').textContent=df.textContent;d.querySelector('span').textContent=df.dataset.d||(df.dataset.g&&GL[df.dataset.g]?GL[df.dataset.g].d:'');p.after(d);return}
   const para=t.closest('#text .blk>p, #text .blk>ul>li, #text .blk>ol>li');
   if(SET.explain&&para&&!t.closest('a,button,dfn,.ex,.aside,.summary,.case')&&!(getSelection()+'').trim()){const hit=sentenceAt(para,e.clientX,e.clientY);if(hit){openExplain(para,hit);return}}
   const go=t.closest('[data-go]');if(go){e.preventDefault();const s=$('#s'+go.dataset.go);if(paged()){const p=+s.closest('.pg').dataset.pg;showPage(p)}else s.scrollIntoView({behavior:'smooth'});return}
@@ -1601,11 +1769,14 @@ function goHome(){if(location.hash){history.pushState(null,'',location.pathname+
 addEventListener('popstate',()=>{if(!location.hash)route()});
 function route(){cancelAuto();if(typeof FM!=='undefined'&&FM.on)closeFilm();try{if(cur&&!$('#v-lesson').hidden)savePos(true)}catch(e){}if(typeof AU!=='undefined'&&AU.on)stopAudio();if(location.hash==='#home'||location.hash==='#')history.replaceState(null,'',location.pathname+location.search);const h=location.hash.slice(1)||'home';
   if(gateBlocks(h)){return}
-  ['hub','home','unit','review','lesson'].forEach(v=>$('#v-'+v).hidden=true);let on='home';
+  ['hub','home','unit','review','lesson','case','gloss','cw'].forEach(v=>$('#v-'+v).hidden=true);let on='home';CASEL=null;PICK=null;
   if(h.startsWith('lesson-')){renderLesson(h.slice(7));$('#v-lesson').hidden=false;on=''}
   else if(U[h]){renderUnit(h);$('#v-unit').hidden=false;on=''}
   else if(h==='review'){renderReview();$('#v-review').hidden=false;on='review'}
   else if(h==='nebosh'){renderHome();$('#v-home').hidden=false;on='nebosh'}
+  else if(h.startsWith('case-')){$('#v-case').hidden=false;renderCase(h.slice(5));on=''}
+  else if(h==='glossary'){$('#v-gloss').hidden=false;renderGloss();on=''}
+  else if(h==='commandwords'||h.startsWith('cw-')){$('#v-cw').hidden=false;renderCW(h.startsWith('cw-')?h.slice(3):'');on=''}
   else renderHub(),$('#v-hub').hidden=false;
   {const fd=$('#fdisc');if(fd)fd.hidden=!$('#v-hub').hidden?true:false}
   $$('#nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')===(on==='home'?'./':'#'+on)));
