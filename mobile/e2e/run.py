@@ -51,7 +51,9 @@ try:
     time.sleep(6); r=ev("JSON.stringify([readJSON('e360badbuilds',[]),UPD.queued])"); ok('broken version is not tried again',r=='[[102],0]',r)
     adb('shell','am','force-stop',A); start(); time.sleep(10); v=ev('BUILD'); ok('still fine after a restart',v==101,v)
 except Exception as e: ok('run finished',False,repr(e)[:300])
+crash=adb('logcat','-b','crash','-d',t=30)[-1800:]; ev_=[l for l in adb('logcat','-b','events,system,main','-d',t=30).split('\n') if re.search(r'am_(kill|proc_died|crash|anr|proc_start|low_memory)|lowmemorykiller|has died|Force finishing|Killing|ANR in|Fatal signal|START u0.*e360|onRenderProcessGone',l) and re.search('exxplainer|lowmem|low_mem|signal|webview',l)][-25:]
 log=[l for l in adb('logcat','-d',t=30).split('\n') if re.search('apgo|Capacitor',l) and re.search(' [EW] |pdat|build',l)][-14:]
 esc=lambda s:s.replace('%','%25').replace('\n','%0A')
 print('::notice title=Emulator::'+esc('\n'.join(out)))
+print('::notice title=Crash::'+esc(crash or 'none')); print('::notice title=Process::'+esc('\n'.join(l[:230] for l in ev_)))
 if any(o.startswith('FAIL') for o in out): print('::warning title=Log::'+esc('\n'.join(l[-260:] for l in log)))

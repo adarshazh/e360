@@ -15,7 +15,7 @@ jobs:
       - name: Build test app and updates
         run: |
           O=http://10.0.2.2:8000
-          sed -i "s#const REMOTE_ORIGIN = .*#const REMOTE_ORIGIN = '$O';#" mobile/www/js/core.js
+          sed -i "s#^const REMOTE_ORIGIN = .*#const REMOTE_ORIGIN = '$O';#" mobile/www/js/core.js
           mkdir site && cp -r audio lessons lessons.js search.json refs.json site/
           sh mobile/scripts/prepare-www.sh 101 && sh mobile/scripts/pack-update.sh 101 /tmp/up101
           cp mobile/www/js/core.js /tmp/good.js && echo "throw new Error('broken on purpose')" > mobile/www/js/core.js
