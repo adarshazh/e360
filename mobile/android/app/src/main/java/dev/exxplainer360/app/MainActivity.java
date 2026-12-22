@@ -1,0 +1,5 @@
+package dev.exxplainer360.app;
+
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {}

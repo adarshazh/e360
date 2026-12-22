@@ -1,0 +1,32 @@
+{
+  "appId": "dev.exxplainer360.app",
+  "appName": "Exxplainer 360",
+  "webDir": "www",
+  "server": {
+    "url": "https://exxplainer360.pages.dev",
+    "cleartext": false,
+    "errorPath": "index.html",
+    "allowNavigation": [
+      "exxplainer360.pages.dev",
+      "*.supabase.co"
+    ]
+  },
+  "android": {
+    "backgroundColor": "#1934CF",
+    "allowMixedContent": false,
+    "captureInput": true
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "launchAutoHide": true,
+      "backgroundColor": "#1934CF",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "backgroundColor": "#1934CF",
+      "style": "LIGHT",
+      "overlaysWebView": false
+    }
+  }
+}
