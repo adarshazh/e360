@@ -1,0 +1,39 @@
+name: Test app update on Android
+on:
+  push:
+    branches: [test-app-update]
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Build test app and updates
+        run: |
+          O=http://10.0.2.2:8000
+          sed -i "s#const REMOTE_ORIGIN = .*#const REMOTE_ORIGIN = '$O';#" mobile/www/app.js
+          mkdir site && cp -r audio lessons lessons.js search.json refs.json site/
+          sh mobile/scripts/prepare-www.sh 101 && sh mobile/scripts/pack-update.sh 101 /tmp/up101
+          cp mobile/www/app.js /tmp/good.js && echo "throw new Error('broken on purpose')" > mobile/www/app.js
+          sh mobile/scripts/prepare-www.sh 102 && sh mobile/scripts/pack-update.sh 102 /tmp/up102
+          cp /tmp/good.js mobile/www/app.js && sh mobile/scripts/prepare-www.sh 100
+          node -e "const f='mobile/capacitor.config.json',c=require('./'+f);c.server.androidScheme='http';c.server.cleartext=true;c.plugins.CapacitorUpdater.httpsOnly=false;require('fs').writeFileSync(f,JSON.stringify(c))"
+          sed -i 's/usesCleartextTraffic="false"/usesCleartextTraffic="true"/' mobile/android/app/src/main/AndroidManifest.xml
+          cd mobile && npm install --no-audit --no-fund && npx cap sync android && cd android && chmod +x gradlew && E360_BUILD=100 ./gradlew assembleDebug --no-daemon -q
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          pip install websocket-client
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: |
+            nohup python3 mobile/e2e/server.py "$PWD/site" 8000 > /tmp/srv.log 2>&1 &
+            sleep 2 && python3 mobile/e2e/run.py mobile/android/app/build/outputs/apk/debug/app-debug.apk
