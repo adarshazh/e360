@@ -10,7 +10,11 @@
 const REMOTE_ORIGIN = 'https://exxplainer360.pages.dev';
 const SB_URL = 'https://jvyguspplasdmgwpiyri.supabase.co';
 const SB_KEY = 'sb_publishable_gv4DILSMKl9JaObZku-etw_cbeqVfM0';
-const AKEYS = ['e360done', 'e360pos', 'e360rev', 'e360days', 'e360set', 'e360case', 'e360profile'];
+// e360set belongs to the website (different value formats); the app keeps its own settings in e360app.
+const AKEYS = ['e360done', 'e360pos', 'e360rev', 'e360days', 'e360set', 'e360case', 'e360profile', 'e360app'];
+const NATIVE = !!window.Capacitor?.isNativePlatform?.();
+const AUTH_RETURN = NATIVE ? 'dev.exxplainer360.app://login' : `${REMOTE_ORIGIN}/`;
+const SB_TOKEN = 'sb-jvyguspplasdmgwpiyri-auth-token';
 const EX = ['quiz','sort','dnd','order','cloze','hotspot','scenario','balance','costcalc','think','examq','flash','reflect','timeline','tabs'];
 const PAUSE = ['quiz','sort','dnd','order','cloze','hotspot','scenario','think','balance','costcalc','examq','reflect'];
 const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -29,6 +33,16 @@ const readJSON = (k, fb) => { try { const v = localStorage.getItem(k); return v 
 const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
 
+// One-off clean-up: earlier builds saved app settings under the website's key, and chapters in localStorage.
+{
+  const old = readJSON('e360set', null);
+  if (old && (typeof old.size === 'string' || old.font === 'book' || old.font === 'plain')) {
+    if (!readJSON('e360app', null)) writeJSON('e360app', old);
+    try { localStorage.removeItem('e360set'); } catch {}
+  }
+  try { Object.keys(localStorage).filter(k => /^e360live_(lesson_|refs|search)/.test(k)).forEach(k => localStorage.removeItem(k)); } catch {}
+}
+
 let C = readJSON('e360live_course', null) || window.COURSE || { units: [] };
 let L = readJSON('e360live_lessons', null) || window.LESSONS || [];
 let U = Object.fromEntries(C.units.map(u => [u.id, u]));
@@ -43,11 +57,13 @@ const STATE = {
   refs: null,
   searchIndex: null,
   cards: [],
-  cardIdx: 0,
+  queue: null,
   cardFlipped: false,
   reviewedToday: 0,
   caseId: L[0]?.id || 'd1',
-  caseOpenDoc: -1,
+  caseOpenDoc: 0,
+  casePick: null,
+  caseErr: {},
   quizAnswers: {},
   tabsActive: {},
   thinkOpen: {},
@@ -62,7 +78,7 @@ const STATE = {
   set: Object.assign({
     theme: 'light', paper: 'default', font: 'book', size: 'md',
     style: 'tutor', readfirst: true, slides: true, pauseEx: true, explain: true, rate: 1,
-  }, readJSON('e360set', {})),
+  }, readJSON('e360app', {})),
   aiBusy: {},
   sbUser: null,
   sbc: null,
@@ -137,7 +153,7 @@ function applySettings() {
   r.dataset.paper = STATE.set.paper || 'default';
   r.dataset.readerFont = STATE.set.font || 'book';
   r.dataset.readerSize = STATE.set.size || 'md';
-  writeJSON('e360set', STATE.set);
+  writeJSON('e360app', STATE.set);
   $$('[data-set-theme]').forEach(b => b.classList.toggle('active', b.dataset.setTheme === STATE.set.theme));
   $$('[data-set-paper]').forEach(b => b.classList.toggle('active', b.dataset.setPaper === STATE.set.paper));
   $$('[data-set-size]').forEach(b => b.classList.toggle('active', b.dataset.setSize === STATE.set.size));
@@ -149,25 +165,30 @@ function applySettings() {
 function openSheet(id) {
   document.getElementById(id).classList.add('open');
   if (id === 'searchSheet') {
-    loadSearchIndex().then(() => renderSearch($('#searchInput').value));
+    Promise.all([loadSearchIndex(), loadRefs()]).then(() => renderSearch($('#searchInput').value));
     setTimeout(() => $('#searchInput').focus(), 160);
   }
 }
 function closeSheet(id) { document.getElementById(id).classList.remove('open'); }
 
 /* ---------- Live-First Data Loading (GitHub -> Cloudflare -> App automatically) ---------- */
+const DATA_CACHE = 'e360-data';
+const cacheReq = (key) => new Request(`${location.origin}/__data/${key}`);
 async function fetchJSONWithFallback(remoteUrl, cacheKey, localUrl) {
   try {
-    const res = await fetch(remoteUrl, { cache: 'no-store' });
+    const res = await fetch(remoteUrl, { cache: 'no-store', signal: AbortSignal.timeout?.(12000) });
     if (res.ok) {
-      const json = await res.json();
-      writeJSON(cacheKey, json);
+      const txt = await res.text(), json = JSON.parse(txt);
+      try { await (await caches.open(DATA_CACHE)).put(cacheReq(cacheKey), new Response(txt)); } catch {}
       return json;
     }
   } catch {}
-  const cached = readJSON(cacheKey, null);
-  if (cached) return cached;
+  try {
+    const hit = await (await caches.open(DATA_CACHE)).match(cacheReq(cacheKey));
+    if (hit) return await hit.json();
+  } catch {}
   const local = await fetch(localUrl);
+  if (!local.ok) throw new Error('not available offline');
   return local.json();
 }
 async function refreshCourseManifest(manual = false) {
@@ -186,10 +207,16 @@ async function refreshCourseManifest(manual = false) {
       writeJSON('e360live_course', C);
       writeJSON('e360live_lessons', L);
       if (changed) {
-        STATE.lessonsCache = {};
+        // Keep the chapter that is open on screen; everything else reloads when next needed.
+        const keep = STATE.screen === 'reader' ? STATE.lessonId : STATE.screen === 'exam' ? STATE.caseId : null;
+        STATE.lessonsCache = keep && STATE.lessonsCache[keep] ? { [keep]: STATE.lessonsCache[keep] } : {};
         STATE.cards = [];
-        ensureCards().then(() => updateChrome());
-        render();
+        STATE.queue = null;
+        STATE.refs = null;
+        STATE.searchIndex = null;
+        loadRefs();
+        ensureCards().then(() => { if (STATE.screen === 'review') render(true); else updateChrome(); });
+        if (['home', 'library', 'profile'].includes(STATE.screen)) render(true);
         if (manual) toast(`Updated! ${L.length} chapters available ✓`);
       } else if (manual) {
         toast('Already up to date ✓');
@@ -204,10 +231,10 @@ async function refreshCourseManifest(manual = false) {
 async function loadLesson(id, forceFresh = false) {
   if (!forceFresh && STATE.lessonsCache[id]) return STATE.lessonsCache[id];
   const meta = L.find(x => x.id === id);
-  const ver = encodeURIComponent(meta?.date || Date.now());
+  const ver = encodeURIComponent(meta?.v || meta?.date || Date.now());
   const data = await fetchJSONWithFallback(
     `${REMOTE_ORIGIN}/lessons/${id}.json?v=${ver}`,
-    `e360live_lesson_${id}`,
+    `lesson_${id}`,
     `data/lessons/${id}.json`
   );
   STATE.lessonsCache[id] = data;
@@ -218,7 +245,7 @@ async function loadRefs() {
   try {
     STATE.refs = await fetchJSONWithFallback(
       `${REMOTE_ORIGIN}/refs.json?v=${L.length}`,
-      'e360live_refs',
+      'refs',
       'data/refs.json'
     );
   } catch { STATE.refs = { gloss: [], cmdw: [] }; }
@@ -229,7 +256,7 @@ async function loadSearchIndex() {
   try {
     STATE.searchIndex = await fetchJSONWithFallback(
       `${REMOTE_ORIGIN}/search.json?v=${L.length}`,
-      'e360live_search',
+      'search',
       'data/search.json'
     );
   } catch { STATE.searchIndex = []; }
@@ -241,9 +268,10 @@ async function ensureCards() {
   for (const l of L) {
     try {
       const data = await loadLesson(l.id);
-      (data.blocks || []).forEach(b => {
+      (data.blocks || []).forEach((b, k) => {
+        // Same card ids as the website, so review progress is shared through the account.
         if (b.type === 'flash' && Array.isArray(b.items)) {
-          b.items.forEach(([q, a]) => out.push({ q, a, ch: `Chapter ${l.topic}`, id: `${l.id}:${q}` }));
+          b.items.forEach(([q, a], j) => out.push({ q, a, ch: `Chapter ${l.topic}`, id: `${l.id}-${k}-${j}` }));
         }
       });
     } catch {}
@@ -253,7 +281,44 @@ async function ensureCards() {
     (refs.gloss || []).slice(0, 12).forEach(g => out.push({ q: g.t, a: g.d, ch: 'Glossary', id: `g:${g.k}` }));
   }
   STATE.cards = out;
+  STATE.queue = null;
   return out;
+}
+
+/* ---------- Spaced review (same e360rev format as the website: {cardId:{box,due}}) ---------- */
+const DAY_MS = 864e5, REV_GAPS = [1, 3, 7, 14, 30];
+const today0 = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+function allCards() {
+  const extra = [];
+  Object.entries(STATE.cs || {}).forEach(([cid, qs]) => Object.entries(qs || {}).forEach(([qid, S]) => {
+    const l = L.find(x => x.id === cid);
+    if (l && S?.rq?.f) extra.push({ id: `${cid}-case-${qid}`, q: `Case study: ${S.rq.f}`, a: (S.rq.a || []).map(p => `• ${p}`).join('\n'), ch: `Chapter ${l.topic}` });
+  }));
+  return STATE.cards.concat(extra);
+}
+const dueCards = () => allCards().filter(c => !STATE.rev[c.id] || STATE.rev[c.id].due <= today0());
+function reviewQueue() {
+  if (!STATE.queue) STATE.queue = dueCards();
+  return STATE.queue;
+}
+function nextReview(card, rate) {
+  const box = STATE.rev[card.id]?.box || 0;
+  if (rate === 'Again') return { box: 0, days: 0 };
+  if (rate === 'Hard') return { box, days: 1 };
+  const nb = Math.min(5, box + (rate === 'Easy' ? 2 : 1));
+  return { box: nb, days: REV_GAPS[nb - 1] };
+}
+function rateCard(rate) {
+  const q = reviewQueue(), card = q.shift();
+  if (!card) return;
+  const n = nextReview(card, rate);
+  STATE.rev[card.id] = { box: n.box, due: today0() + n.days * DAY_MS };
+  writeJSON('e360rev', STATE.rev);
+  if (!n.days) q.push(card);
+  else STATE.reviewedToday++;
+  STATE.cardFlipped = false;
+  markStudiedToday();
+  toast(n.days ? `Next review in ${n.days} day${n.days > 1 ? 's' : ''}` : 'You will see this card again shortly');
 }
 
 /* Exact 1-to-1 page split from index.html (d1 -> 24 pages, d2 -> 8 pages) */
@@ -416,8 +481,8 @@ function openExplainPop(el, hit, pre, mode = 'e') {
   document.body.classList.add('xopen');
 }
 
-function openTermPop(df) {
-  const def = df.dataset.d;
+function openTermPop(df, term) {
+  const def = term?.d || df.dataset.d;
   if (!def) return;
   clearExplainPop();
   let range = null;
@@ -426,7 +491,7 @@ function openTermPop(df) {
     range.selectNodeContents(df);
     if (window.Highlight && window.CSS?.highlights) CSS.highlights.set('sent', new Highlight(range));
   } catch {}
-  const nm = df.textContent.trim();
+  const nm = (term?.t || df.textContent).trim();
   const wrap = document.createElement('div');
   wrap.className = 'xw';
   wrap.innerHTML = `<div class="xpl"><button class="x-close" aria-label="Close">×</button><div class="kind">Glossary</div><p class="xt">${esc(nm.charAt(0).toUpperCase() + nm.slice(1))}</p><p>${esc(def)}</p></div>`;
@@ -748,7 +813,7 @@ async function playPage(pgIdx, startIdx = 0, autoExpand = false, overrideSec = n
       updateOrbUI();
     });
   };
-  if (audioEl.src !== url) {
+  if (audioEl.src !== url || audioEl.error) {
     audioEl.src = url;
     audioEl.onloadedmetadata = go;
     audioEl.load();
@@ -757,6 +822,13 @@ async function playPage(pgIdx, startIdx = 0, autoExpand = false, overrideSec = n
   } else {
     audioEl.onloadedmetadata = go;
   }
+  audioEl.onerror = () => {
+    if (run !== AU.run) return;
+    cancelAnimationFrame(AU.raf);
+    AU.state = 'paused';
+    toast('Audio needs an internet connection');
+    updateOrbUI();
+  };
   audioEl.onended = () => {
     if (run !== AU.run) return;
     const hasEx = (STATE.pages[pgIdx] || []).some(k => PAUSE.includes(lesson.blocks[k]?.type));
@@ -843,67 +915,94 @@ function localBundle() {
   return o;
 }
 function mergeBundles(a, b) {
-  const o = { ...a };
+  const o = { ...b, ...a };
+  if (o.e360set && typeof o.e360set.size === 'string') delete o.e360set; // written by an earlier app build
   o.e360done = { ...(a.e360done || {}), ...(b.e360done || {}) };
   const pa = a.e360pos || {}, pb = b.e360pos || {};
   o.e360pos = { ...pa };
   Object.keys(pb).forEach(k => { if (!pa[k] || (pb[k].t || 0) > (pa[k].t || 0)) o.e360pos[k] = pb[k]; });
   if (a.e360days || b.e360days) o.e360days = [...new Set([...(Array.isArray(a.e360days) ? a.e360days : []), ...(Array.isArray(b.e360days) ? b.e360days : [])])];
-  if (a.e360profile || b.e360profile) o.e360profile = { ...(b.e360profile || {}), ...(a.e360profile || {}) };
-  o.e360case = { ...(b.e360case || {}), ...(a.e360case || {}) };
-  o.e360set = a.e360set || b.e360set;
+  // Review cards: keep whichever copy is scheduled furthest ahead (the latest successful review).
+  const ra = a.e360rev || {}, rb = b.e360rev || {};
+  o.e360rev = { ...ra };
+  Object.keys(rb).forEach(k => { if (!ra[k] || (rb[k].due || 0) > (ra[k].due || 0)) o.e360rev[k] = rb[k]; });
+  const fa = a.e360profile || {}, fb = b.e360profile || {};
+  o.e360profile = { name: fa.name || fb.name || '', photo: fa.photo || fb.photo || '' };
+  // Case answers: newest edit of each question wins.
+  const ca = a.e360case || {}, cb = b.e360case || {};
+  o.e360case = {};
+  new Set([...Object.keys(ca), ...Object.keys(cb)]).forEach(c => {
+    const m = o.e360case[c] = { ...(ca[c] || {}) };
+    Object.entries(cb[c] || {}).forEach(([q, v]) => { if (!m[q] || (v?.t || 0) > (m[q].t || 0)) m[q] = v; });
+  });
   return o;
 }
 async function pushProgress(force) {
-  if (!STATE.sbc || !STATE.sbUser) return;
+  if (!STATE.sbc || !STATE.sbUser || !STATE.pulled) return true;
   const data = localBundle(), j = JSON.stringify(data);
-  if (!force && j === STATE.lastSent) return;
-  const { error } = await STATE.sbc.from('progress').upsert({ user_id: STATE.sbUser.id, data, updated_at: new Date().toISOString() });
-  if (!error) STATE.lastSent = j;
+  if (!force && j === STATE.lastSent) return true;
+  try {
+    const { error } = await STATE.sbc.from('progress').upsert({ user_id: STATE.sbUser.id, data, updated_at: new Date().toISOString() });
+    if (!error) STATE.lastSent = j;
+    return !error;
+  } catch { return false; }
 }
 async function pullProgress() {
-  if (!STATE.sbc || !STATE.sbUser) return;
-  const { data: row } = await STATE.sbc.from('progress').select('data').eq('user_id', STATE.sbUser.id).maybeSingle();
-  const merged = row?.data ? mergeBundles(localBundle(), row.data) : localBundle();
+  if (!STATE.sbc || !STATE.sbUser) return false;
+  let row;
+  try {
+    const res = await STATE.sbc.from('progress').select('data').eq('user_id', STATE.sbUser.id).maybeSingle();
+    if (res.error) return false;
+    row = res.data;
+  } catch { return false; }
+  const local = localBundle();
+  const merged = row?.data ? mergeBundles(local, row.data) : local;
   Object.entries(merged).forEach(([k, v]) => writeJSON(k, v));
   STATE.done = merged.e360done || {};
   STATE.pos = merged.e360pos || {};
   STATE.days = merged.e360days || [];
   STATE.cs = merged.e360case || {};
-  if (merged.e360profile) STATE.profile = Object.assign(STATE.profile, merged.e360profile);
-  await pushProgress(true);
-  updateChrome();
-  render();
+  STATE.rev = merged.e360rev || {};
+  STATE.queue = null;
+  if (merged.e360profile) STATE.profile = { ...STATE.profile, ...merged.e360profile };
+  if (merged.e360app) { Object.assign(STATE.set, merged.e360app); applySettings(); }
+  STATE.pulled = true;
+  const sent = await pushProgress(true);
+  // Never redraw under someone who is reading or typing.
+  const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '');
+  if (STATE.screen === 'reader' || typing) updateChrome(); else render(true);
+  return sent;
 }
 function showAuthGateIfNeeded() {
   const show = !STATE.sbUser && !STATE.guestSkipped;
   $('#authGate').classList.toggle('hidden', !show);
 }
+// A saved sign-in counts until Supabase says otherwise, so signed-in learners never see the gate flash (or get locked out offline).
+const hasSavedSession = () => { try { return !!localStorage.getItem(SB_TOKEN); } catch { return false; } };
+function setUser(user) {
+  const was = STATE.sbUser?.id;
+  STATE.sbUser = user || null;
+  if (user && user.id !== was) {
+    STATE.pulled = false;
+    const nm = user.user_metadata?.full_name;
+    if (nm && !STATE.profile.name) { STATE.profile.name = nm; writeJSON('e360profile', STATE.profile); }
+    pullProgress();
+  }
+  if (user || !hasSavedSession()) showAuthGateIfNeeded();
+  updateChrome();
+}
 function initSupabase() {
   const sc = document.createElement('script');
-  sc.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js';
+  sc.src = 'vendor/supabase.js';
   sc.onload = async () => {
     try {
       STATE.sbc = window.supabase.createClient(SB_URL, SB_KEY, {
         auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true }
       });
-      STATE.sbc.auth.onAuthStateChange((ev, ses) => {
-        STATE.sbUser = ses?.user || null;
-        if (STATE.sbUser) {
-          if (ses.user.user_metadata?.full_name && !STATE.profile.name) {
-            STATE.profile.name = ses.user.user_metadata.full_name;
-            writeJSON('e360profile', STATE.profile);
-          }
-          showAuthGateIfNeeded();
-          if (ev === 'SIGNED_IN') pullProgress();
-        }
-        updateChrome();
-      });
+      // Fires again every time the app returns to the front, so setUser only acts when the account changes.
+      STATE.sbc.auth.onAuthStateChange((ev, ses) => setTimeout(() => setUser(ses?.user), 0));
       const { data } = await STATE.sbc.auth.getSession();
-      STATE.sbUser = data?.session?.user || null;
-      showAuthGateIfNeeded();
-      if (STATE.sbUser) pullProgress();
-      updateChrome();
+      setUser(data?.session?.user);
     } catch {}
   };
   document.head.appendChild(sc);
@@ -920,7 +1019,7 @@ function updateChrome() {
   }
   $('#pgDock').classList.toggle('hidden', !isReader);
   $('#backBtn').classList.toggle('hidden', !isReader);
-  $('#brandBtn').classList.toggle('hidden', isReader);
+  $('#brandBtn').disabled = isReader;
   $('#headerAvatarBtn').classList.toggle('hidden', isReader);
   $('#headerAvatarBtn').innerHTML = renderAvatarInner();
 
@@ -938,7 +1037,7 @@ function updateChrome() {
   }
 
   $$('.nav-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === STATE.screen));
-  const due = STATE.cards.length ? Math.max(0, STATE.cards.length - STATE.cardIdx) : 0;
+  const due = STATE.cards.length ? dueCards().length : 0;
   const badge = $('#reviewBadge');
   badge.classList.toggle('hidden', due === 0);
   badge.textContent = due;
@@ -991,7 +1090,7 @@ function renderHome() {
         <div class="stat-lbl">Chapters live</div>
       </button>
       <button class="stat-tile" data-goto="exam">
-        <div class="stat-num">${L.filter(l => l.hasCase || l.case).length || 2}</div>
+        <div class="stat-num">${L.filter(l => l.hasCase || l.case).length}</div>
         <div class="stat-lbl">Case studies</div>
       </button>
     </section>
@@ -1060,6 +1159,19 @@ function renderLibrary() {
   </div>`;
 }
 
+// Same test as the website: the measure is required unless the cost is grossly disproportionate to the risk.
+const balanceVerdict = (st) => st.cost <= st.risk * 2.5
+  ? { cls: 'ok', txt: 'Required. The cost is not grossly disproportionate to the risk, so the measure must be taken.' }
+  : { cls: 'bad', txt: 'Probably not required. The cost is grossly disproportionate to a small risk. Record the judgement and look for a cheaper control.' };
+// Same sums as the website: the policy excess is paid by the business, not the insurer.
+const costSplit = (v) => {
+  const n = (x) => Math.max(0, +v[x] || 0);
+  return {
+    insured: n('comp') + Math.max(0, n('dmg') - n('ex')),
+    uninsured: n('days') * (n('wage') + n('cover') + n('prod')) + n('hrs') * n('rate') + Math.min(n('ex'), n('dmg')) + n('fine') + n('prem'),
+  };
+};
+
 function renderBlock(b, k, lesson) {
   if (b.type === 'section') {
     return `<div class="reader-head">
@@ -1086,7 +1198,7 @@ function renderBlock(b, k, lesson) {
   if (b.type === 'quiz') {
     return (b.qs || []).map((q, qi) => {
       const key = `${lesson.id}:${k}:${qi}`, pick = STATE.quizAnswers[key], okIdx = q.a;
-      return `<div class="ex-card" data-qcard="${key}"><div class="ex-kicker">${esc(b.h || 'Quick check')}</div><div style="font-size:13.5px;font-weight:700">${esc(q.q)}</div><div class="stack" style="gap:7px">${(q.o || []).map((opt, oi) => `<button class="ex-opt ${pick == null ? '' : (oi === okIdx ? 'ok' : (oi === pick ? 'bad' : ''))}" data-quiz="${key}:${oi}">${esc(opt)}</button>`).join('')}</div>${pick != null && q.e ? `<div class="ex-fb ${pick === okIdx ? 'ok' : 'bad'}">${esc(q.e)}</div>` : ''}</div>`;
+      return `<div class="ex-card" data-qcard="${key}"><div class="ex-kicker">${esc(b.h || 'Quick check')}</div><div style="font-size:13.5px;font-weight:700">${esc(q.q)}</div><div class="stack" style="gap:7px">${(q.o || []).map((opt, oi) => `<button class="ex-opt ${pick == null ? '' : (oi === okIdx ? 'ok' : (oi === pick ? 'bad' : ''))}" data-quiz="${key}:${oi}">${esc(opt)}</button>`).join('')}</div>${pick != null && q.why ? `<div class="ex-fb ${pick === okIdx ? 'ok' : 'bad'}"><b>${pick === okIdx ? 'Correct.' : 'Not quite.'}</b> ${esc(q.why)}</div>` : ''}</div>`;
     }).join('');
   }
   if (b.type === 'dnd') {
@@ -1154,12 +1266,7 @@ function renderBlock(b, k, lesson) {
     STATE.balState = STATE.balState || {};
     const st = (STATE.balState[key] = STATE.balState[key] || { risk: b.presets?.[0]?.risk ?? 7, cost: b.presets?.[0]?.cost ?? 3, note: b.presets?.[0]?.note || '' });
     const tilt = Math.max(-14, Math.min(14, (st.cost - st.risk) * 2.5));
-    const ratio = st.cost - st.risk;
-    const verdict = ratio >= 4
-      ? { cls: 'bad', txt: 'Grossly disproportionate — the cost clearly outweighs the risk.' }
-      : ratio >= 1
-        ? { cls: '', txt: 'Borderline — document your judgement carefully.' }
-        : { cls: 'ok', txt: 'Required — the risk justifies the cost, time, and effort.' };
+    const verdict = balanceVerdict(st);
     return `<div class="ex-card" data-balcard="${key}">
       <div class="ex-kicker">${esc(b.h || 'Balance scale')}</div>
       <div style="font-size:12.5px;color:var(--mute)">${b.intro || ''}</div>
@@ -1185,8 +1292,7 @@ function renderBlock(b, k, lesson) {
     STATE.calcState = STATE.calcState || {};
     const defV = b.presets?.[0]?.v || {};
     const v = (STATE.calcState[key] = STATE.calcState[key] || { ...defV });
-    const days = +v.days || 0, insured = (+v.comp || 0) + (+v.dmg || 0);
-    const uninsured = days * ((+v.wage || 0) + (+v.cover || 0) + (+v.prod || 0)) + (+v.hrs || 0) * (+v.rate || 0) + (+v.ex || 0) + (+v.fine || 0) + (+v.prem || 0);
+    const { insured, uninsured } = costSplit(v);
     return `<div class="ex-card" data-calccard="${key}">
       <div class="ex-kicker">${esc(b.h || 'Cost calculator')}</div>
       <div style="font-size:12.5px;color:var(--mute)">${b.intro || ''}</div>
@@ -1288,7 +1394,7 @@ function renderReader() {
     ${ks.map(k => `<div class="blk" id="b${k}">${renderBlock(lesson.blocks[k], k, lesson)}</div>`).join('')}
     ${isLast ? `<div class="ex-card">
       <div style="font-size:14px;font-weight:700">End of Chapter ${esc(lesson.topic)}</div>
-      <div style="font-size:12.5px;color:var(--mute)">Mark as read to save progress and unlock review cards.</div>
+      <div style="font-size:12.5px;color:var(--mute)">Mark as read to save your progress.</div>
       <button class="btn-primary ${STATE.done[lesson.id] ? 'ok' : ''}" id="finishChapterBtn">${STATE.done[lesson.id] ? 'Completed ✓ · Review cards' : `Mark Chapter ${esc(lesson.topic)} complete`}</button>
     </div>` : ''}
   </div>`;
@@ -1296,21 +1402,23 @@ function renderReader() {
 
 function renderReview() {
   if (!STATE.cards.length) return `<div class="card">Loading recall cards…</div>`;
-  const total = STATE.cards.length;
-  const left = Math.max(0, total - STATE.cardIdx);
-  const donePct = Math.round((Math.min(STATE.cardIdx, total) / Math.max(1, total)) * 100);
-  const upcoming = STATE.cards.slice(STATE.cardIdx + 1, STATE.cardIdx + 4);
+  const q = reviewQueue(), left = q.length, total = left + STATE.reviewedToday;
+  const donePct = Math.round((STATE.reviewedToday / Math.max(1, total)) * 100);
+  const upcoming = q.slice(1, 4);
 
   if (left <= 0) {
+    const next = Math.min(...allCards().map(c => STATE.rev[c.id]?.due || Infinity));
+    const when = Number.isFinite(next) ? new Date(next).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) : '';
     return `<div class="stack" style="text-align:center;padding:30px 16px">
       <div style="width:52px;height:52px;border-radius:16px;background:var(--ok);color:#fff;font-size:24px;display:grid;place-items:center;margin:0 auto">✓</div>
-      <h2 class="serif" style="margin:6px 0 0">Deck complete!</h2>
-      <p style="font-size:13px;color:var(--mute);margin:0">You reviewed all ${total} recall cards.</p>
-      <button class="btn-primary" id="restartCardsBtn">Practice deck again</button>
+      <h2 class="serif" style="margin:6px 0 0">All done for today</h2>
+      <p style="font-size:13px;color:var(--mute);margin:0">No cards are due${when ? `. Next review: ${when}` : ''}.</p>
+      <button class="btn-primary" id="restartCardsBtn">Practise the full deck anyway</button>
     </div>`;
   }
 
-  const card = STATE.cards[STATE.cardIdx];
+  const card = q[0];
+  const gap = (r) => { const d = nextReview(card, r).days; return d ? `${d} day${d > 1 ? 's' : ''}` : 'soon'; };
   return `<div class="stack" style="gap:11px">
     <div class="section-hd">
       <h3 style="font-size:20px">Spaced review</h3>
@@ -1320,7 +1428,7 @@ function renderReview() {
     <div class="rev-stats">
       <div class="rev-stat"><b style="color:var(--acc)">${left}</b><span>Due left</span></div>
       <div class="rev-stat"><b style="color:var(--ok)">${STATE.reviewedToday}</b><span>Done today</span></div>
-      <div class="rev-stat"><b>${streakCount() || 1}</b><span>Day streak</span></div>
+      <div class="rev-stat"><b>${streakCount()}</b><span>Day streak</span></div>
     </div>
     <div class="rev-progress"><div style="width:${donePct}%"></div></div>
 
@@ -1328,22 +1436,22 @@ function renderReview() {
       <div id="flashcard" class="flip-inner ${STATE.cardFlipped ? 'is-flipped' : ''}">
         <div class="flip-face">
           <div class="reader-kicker">Prompt · Tap to flip</div>
-          <div class="serif" style="font-size:20px;font-weight:700;text-align:center;line-height:1.3">${esc(card.q)}</div>
+          <div class="serif" style="font-size:${card.q.length > 110 ? 15 : 20}px;font-weight:700;text-align:center;line-height:1.35">${esc(card.q)}</div>
           <div style="text-align:center;font-size:12px;color:var(--acc)">Show answer →</div>
         </div>
         <div class="flip-face flip-back">
           <div class="reader-kicker">${esc(card.ch)}</div>
-          <div class="serif" style="font-size:15px;line-height:1.5;text-align:center">${esc(card.a)}</div>
+          <div class="serif" style="font-size:15px;line-height:1.5;text-align:center;white-space:pre-line;overflow-y:auto">${esc(card.a)}</div>
           <div style="text-align:center;font-size:11.5px;color:var(--mute)">Rate your recall below</div>
         </div>
       </div>
     </div>
 
     <div class="rate-grid">
-      <button class="rate-btn" data-rate="Again" style="background:var(--badbg);color:var(--bad)">Again<small>10m</small></button>
-      <button class="rate-btn" data-rate="Hard" style="background:rgba(224,161,0,0.16);color:#8a5d00">Hard<small>1d</small></button>
-      <button class="rate-btn" data-rate="Good" style="background:var(--okbg);color:var(--ok)">Good<small>3d</small></button>
-      <button class="rate-btn" data-rate="Easy" style="background:var(--tint);color:var(--acc)">Easy<small>7d</small></button>
+      <button class="rate-btn" data-rate="Again" style="background:var(--badbg);color:var(--bad)">Again<small>${gap('Again')}</small></button>
+      <button class="rate-btn" data-rate="Hard" style="background:rgba(224,161,0,0.16);color:${STATE.set.theme === 'dark' ? '#e8b84a' : '#8a5d00'}">Hard<small>${gap('Hard')}</small></button>
+      <button class="rate-btn" data-rate="Good" style="background:var(--okbg);color:var(--ok)">Good<small>${gap('Good')}</small></button>
+      <button class="rate-btn" data-rate="Easy" style="background:var(--tint);color:var(--acc)">Easy<small>${gap('Easy')}</small></button>
     </div>
 
     ${upcoming.length ? `<div class="stack" style="gap:6px;margin-top:4px">
@@ -1355,21 +1463,127 @@ function renderReview() {
   </div>`;
 }
 
+/* ---------- Case studies: same steps and same saved format as the website ---------- */
+const wordCount = (t) => (String(t || '').trim().match(/\S+/g) || []).length;
+const splitSentences = (t) => String(t || '').split(/\n+/)
+  .flatMap(p => p.match(/[^.!?]+[.!?]+["'’”)\]]*|[^.!?]+$/g) || []).map(x => x.trim()).filter(Boolean);
+const caseQ = (qid) => STATE.lessonsCache[STATE.caseId]?.case?.qs?.find(q => q.id === qid);
+function caseState(qid) {
+  const c = (STATE.cs[STATE.caseId] = STATE.cs[STATE.caseId] || {});
+  const S = (c[qid] = c[qid] || { st: 'write', a: '' });
+  if (!S.st) { S.st = 'write'; delete S.reveal; delete S.ai; } // answers typed in earlier app builds
+  return S;
+}
+const saveCase = () => writeJSON('e360case', STATE.cs);
+const cmdWord = (k) => (STATE.refs?.cmdw || []).find(c => c.k === k) || { w: String(k || '').replace(/-/g, ' '), m: '', n: '', c: 'Does your answer do what the question asks?' };
+const AI_MSG = {
+  signin: 'Sign in again to use AI feedback.',
+  limit: "You have used today's AI checks. They reset at midnight UTC.",
+  busy: "AI feedback is busy or has reached today's limit. Try again later. Your own marking still counts.",
+  ai_off: 'AI feedback is not switched on yet.',
+  ai: 'The AI could not check this answer just now. Try again in a minute.',
+  bad: 'This answer is too long for an AI check.',
+  net: 'Could not reach the AI marker. Check your connection and try again.',
+};
+
+function renderAI(q, S) {
+  if (!STATE.sbUser) return `<div class="aside-box" style="margin:0;font-size:12.5px"><div class="aside-lbl">AI second opinion</div>Sign in on the Profile tab to compare your marking with an AI marker.</div>`;
+  const ai = S.ai && S.ai.for === S.a && Array.isArray(S.ai.points) ? S.ai : null;
+  if (!ai) {
+    const busy = STATE.aiBusy[q.id], err = STATE.caseErr[q.id];
+    return `<div class="aside-box stack" style="margin:0;gap:8px"><div class="aside-lbl" style="margin:0">AI second opinion</div><div style="font-size:12.5px;color:var(--mute)">Compare your own marking with an AI marker. A guide only, not a NEBOSH mark.</div>${err ? `<div class="ex-fb bad">${esc(err)}</div>` : ''}<button class="btn-secondary" data-cai="${q.id}" ${busy ? 'disabled' : ''}>${busy ? 'Checking your answer…' : 'Get a second opinion from AI'}</button></div>`;
+  }
+  const est = Math.min(q.marks, ai.points.filter(p => p.covered).length);
+  const mine = (j) => S.links?.[j] >= 0;
+  const agree = q.pts.filter((p, j) => !!ai.points[j]?.covered === mine(j)).length;
+  return `<div class="aside-box stack" style="margin:0;gap:8px"><div class="aside-lbl" style="margin:0">AI second opinion · a guide only</div>
+    <div style="font-size:13px"><b>AI estimate: ${est}/${q.marks}.</b> It agrees with your marking on ${agree} of ${q.pts.length} points.</div>
+    ${q.pts.map((p, j) => { const a = ai.points[j] || {}; return `<div class="case-ai ${!!a.covered === mine(j) ? 'same' : 'diff'}"><b>${j + 1}. ${esc(p)}</b><span>${a.covered ? `AI found this in sentence ${a.sentence}` : 'AI did not find this'}${!!a.covered === mine(j) ? '' : mine(j) ? '. You marked it as found' : '. You marked it as missing'}. ${esc(a.note || '')}</span></div>`; }).join('')}
+    ${ai.cw_note ? `<div style="font-size:12.5px"><b>Command word:</b> ${esc(ai.cw_note)}</div>` : ''}${ai.tip ? `<div style="font-size:12.5px"><b>Tip:</b> ${esc(ai.tip)}</div>` : ''}${ai.remaining != null ? `<div style="font-size:12px;color:var(--mute)">${ai.remaining} AI checks left today.</div>` : ''}
+  </div>`;
+}
+
+function renderCaseQ(q, n) {
+  const S = caseState(q.id), cw = cmdWord(q.cw);
+  const head = `<div class="ex-kicker">Question ${n} · ${esc(cw.w)} · ${q.marks} mark${q.marks > 1 ? 's' : ''}${S.st === 'done' ? ` · scored ${S.score}/${q.marks}` : ''}</div><div style="font-size:13.5px;font-weight:700;line-height:1.45">${esc(q.q)}</div>`;
+  if (S.st === 'write') {
+    return `<div class="ex-card" id="cq-${q.id}">${head}
+      <textarea class="textarea-box" rows="5" data-ca="${q.id}" aria-label="Your answer to question ${n}" placeholder="Write your answer here. Aim for one point per sentence.">${esc(S.a || '')}</textarea>
+      <button class="btn-primary" data-ccheck="${q.id}">Check my answer</button>
+      <div style="font-size:12px;color:var(--mute)"><span data-cwc="${q.id}">${wordCount(S.a)}</span> words · marking points stay hidden until you have written your answer.</div>
+    </div>`;
+  }
+  const links = (S.links = S.links || {});
+  if (S.st === 'mark') {
+    const pick = STATE.casePick?.q === q.id ? STATE.casePick : null;
+    const by = {};
+    Object.entries(links).forEach(([j, si]) => { if (si >= 0) (by[si] = by[si] || []).push(+j + 1); });
+    const ready = q.pts.every((p, j) => links[j] !== undefined) && S.cwok != null;
+    return `<div class="ex-card" id="cq-${q.id}">${head}
+      <div class="case-ans ${pick ? 'picking' : ''}">${pick ? `<div class="case-pick"><b>Point ${pick.j + 1}:</b> ${esc(q.pts[pick.j])}<br>Tap the sentence that makes this point.</div>` : ''}${splitSentences(S.a).map((x, i) => `<span class="case-snt ${by[i] ? 'lk' : ''}" data-csnt="${q.id}:${i}">${esc(x)}${by[i] ? `<sup>${by[i].join(',')}</sup>` : ''}</span>`).join(' ')}</div>
+      <div style="font-size:12.5px;color:var(--mute)">For each marking point, tap <b>Find it</b>, then tap the sentence in your answer that makes the point.</div>
+      ${q.pts.map((p, j) => { const v = links[j]; return `<div class="case-pt ${v === undefined ? '' : v >= 0 ? 'yes' : 'no'}"><div>${j + 1}. ${esc(p)}</div><div class="case-row"><button data-cfind="${q.id}:${j}" class="${v >= 0 ? 'on' : ''}">${pick?.j === j ? 'Tap a sentence above' : v >= 0 ? 'Found · change' : 'Find it'}</button><button data-cno="${q.id}:${j}" class="${v === -1 ? 'on' : ''}">Not in my answer</button></div></div>`; }).join('')}
+      <div class="case-pt"><div><b>Command word check: ${esc(cw.w)}.</b> ${esc(cw.c)}</div><div class="case-row"><button data-ccw="${q.id}:1" class="${S.cwok === true ? 'on' : ''}">Yes</button><button data-ccw="${q.id}:0" class="${S.cwok === false ? 'on' : ''}">Not really</button></div></div>
+      <button class="btn-primary" data-cscore="${q.id}" ${ready ? '' : 'disabled style="opacity:0.45"'}>See my score</button>
+      <button class="btn-secondary" data-cedit="${q.id}">Edit my answer</button>
+    </div>`;
+  }
+  const missed = q.pts.filter((p, j) => !(links[j] >= 0));
+  return `<div class="ex-card" id="cq-${q.id}">${head}
+    <div class="ex-fb ${missed.length ? '' : 'ok'}"><b>${S.score}/${q.marks}.</b> ${q.pts.length - missed.length} of ${q.pts.length} marking points found in your answer.</div>
+    ${S.cwok === false ? `<div class="ex-fb">You said your answer doesn't fully do what <b>${esc(cw.w)}</b> asks. ${esc(cw.n)}</div>` : ''}
+    ${missed.length ? `<div style="font-size:13px"><b>Points to add</b><ul style="margin:6px 0 0;padding-left:18px">${missed.map(p => `<li style="margin-bottom:4px">${esc(p)}</li>`).join('')}</ul></div>` : ''}
+    ${renderAI(q, S)}
+    <div class="aside-box" style="margin:0;font-size:13px"><div class="aside-lbl">Model answer</div>${esc(q.model || '')}</div>
+    <label style="font-size:12.5px;font-weight:700">Improve your answer<textarea class="textarea-box" style="margin-top:6px;font-weight:400" rows="5" data-ca2="${q.id}">${esc(S.a2 || S.a)}</textarea></label>
+    <button class="btn-primary" data-cremark="${q.id}">Check the improved answer</button>
+    <button class="btn-secondary" data-creset="${q.id}">Start this question again</button>
+  </div>`;
+}
+
 function renderExam() {
   const lesson = STATE.lessonsCache[STATE.caseId];
   const csList = L.filter(l => l.hasCase || l.case);
-  if (!lesson || !lesson.case) return `<div class="card">Loading case study…</div>`;
+  if (!lesson) return `<div class="card">Loading case study…</div>`;
+  const tabs = `<div class="tab-strip">${csList.map(l => `<button class="tab-chip ${l.id === STATE.caseId ? 'active' : ''}" data-case="${l.id}">Chapter ${esc(l.topic)}</button>`).join('')}</div>`;
   const kase = lesson.case;
-  const saved = (STATE.cs[STATE.caseId] = STATE.cs[STATE.caseId] || {});
-  const q = kase.qs?.[0];
-  const qs = q ? (saved[q.id] = saved[q.id] || { a: '', reveal: false, ai: null }) : null;
+  if (!kase) return `<div class="stack">${tabs}<div class="card">There is no case study for this chapter yet.</div></div>`;
+  const done = kase.qs.filter(q => STATE.cs[STATE.caseId]?.[q.id]?.st === 'done');
+  const got = done.reduce((a, q) => a + STATE.cs[STATE.caseId][q.id].score, 0);
   return `<div class="stack">
     <div><div class="reader-kicker">Exam practice · Case studies</div><h2 class="serif" style="margin:3px 0 0;font-size:21px">${esc(kase.title)}</h2></div>
-    <div class="tab-strip">${csList.map(l => `<button class="tab-chip ${l.id === STATE.caseId ? 'active' : ''}" data-case="${l.id}">Chapter ${esc(l.topic)}</button>`).join('')}</div>
-    <div class="aside-box" style="font-size:13px">${kase.intro || ''}</div>
-    ${(kase.docs || []).map((doc, i) => `<div class="card" style="padding:0;overflow:hidden"><button data-doc="${i}" style="width:100%;padding:12px 14px;border:0;background:none;display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600;text-align:left"><span>${esc(doc.title || doc.t || `Document ${i + 1}`)}</span><span style="color:var(--acc);font-size:12px">${STATE.caseOpenDoc === i ? 'Hide ▲' : 'Read ▼'}</span></button>${STATE.caseOpenDoc === i ? `<div style="padding:10px 14px 14px;border-top:1px solid var(--rule);font-size:12.5px;line-height:1.55;color:var(--mute)">${doc.html || doc.body || ''}</div>` : ''}</div>`).join('')}
-    ${q ? `<div class="ex-card"><div class="ex-kicker">Question · ${q.marks} marks · ${esc(q.cw || 'Outline')}</div><div style="font-size:13.5px;font-weight:700;line-height:1.45">${esc(q.q)}</div><textarea id="caseAnswer" class="textarea-box" rows="5" placeholder="Draft your answer here…">${esc(qs.a || '')}</textarea><button class="btn-primary" id="toggleRevealBtn">${qs.reveal ? 'Hide marking points' : 'Reveal marking points'}</button><button class="btn-secondary" id="aiMarkBtn" ${STATE.aiBusy[q.id] ? 'disabled' : ''}>${STATE.aiBusy[q.id] ? 'Checking with AI…' : 'Get AI second opinion'}</button>${qs.reveal ? `<div class="ex-fb ok"><b>Marking points:</b><ul style="margin:6px 0 0;padding-left:18px">${(q.pts || []).map(p => `<li style="margin-bottom:4px">${esc(p)}</li>`).join('')}</ul></div>` : ''}${qs.ai ? `<div class="ex-fb"><b>AI second opinion:</b> ${esc(qs.ai.tip || qs.ai.cw_note || 'Review complete.')}</div>` : ''}</div>` : ''}
+    ${tabs}
+    <div class="aside-box" style="font-size:13px">${esc(kase.intro || '')}</div>
+    ${(kase.docs || []).map((doc, i) => `<div class="card" style="padding:0;overflow:hidden"><button data-doc="${i}" aria-expanded="${STATE.caseOpenDoc === i}" style="width:100%;padding:12px 14px;border:0;background:none;display:flex;justify-content:space-between;gap:10px;align-items:center;font-size:13px;font-weight:600;text-align:left;color:var(--ink)"><span>${esc(doc.t || `Document ${i + 1}`)}${doc.kind ? `<small style="display:block;font-weight:500;color:var(--mute)">${esc(doc.kind)}</small>` : ''}</span><span style="color:var(--acc);font-size:12px;flex:none">${STATE.caseOpenDoc === i ? 'Hide ▲' : 'Read ▼'}</span></button>${STATE.caseOpenDoc === i ? `<div class="case-doc">${doc.html || ''}</div>` : ''}</div>`).join('')}
+    <div class="section-hd"><h3>Questions</h3><span>${done.length ? `${done.length} of ${kase.qs.length} checked · ${got} marks` : `${kase.qs.length} questions · ${kase.qs.reduce((a, q) => a + q.marks, 0)} marks`}</span></div>
+    ${kase.qs.map((q, i) => renderCaseQ(q, i + 1)).join('')}
   </div>`;
+}
+
+async function askAI(qid) {
+  const q = caseQ(qid), S = caseState(qid), cw = cmdWord(q?.cw);
+  if (!q || STATE.aiBusy[qid]) return;
+  STATE.aiBusy[qid] = true;
+  STATE.caseErr[qid] = '';
+  render(true);
+  let err = '';
+  try {
+    const { data } = await STATE.sbc.auth.getSession();
+    const tok = data?.session?.access_token;
+    if (!tok) err = AI_MSG.signin;
+    else {
+      const res = await fetch(`${REMOTE_ORIGIN}/api/mark`, {
+        method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${tok}` },
+        body: JSON.stringify({ q: q.q, cw: cw.w, cwdef: `${cw.m} ${cw.n}`.trim(), pts: q.pts, sents: splitSentences(S.a) }),
+      });
+      const j = await res.json().catch(() => ({ error: 'ai' }));
+      if (j.ok) { const { usage, ok, ...keep } = j; S.ai = { ...keep, for: S.a, t: Date.now() }; S.t = Date.now(); saveCase(); }
+      else err = AI_MSG[j.error] || AI_MSG.ai;
+    }
+  } catch { err = AI_MSG.net; }
+  STATE.aiBusy[qid] = false;
+  STATE.caseErr[qid] = err;
+  if (STATE.screen === 'exam') render(true);
 }
 
 function renderProfile() {
@@ -1423,42 +1637,45 @@ async function jumpToTerm(chId, queryTerm, glossObj) {
   const targetId = chId || L[0]?.id || 'd1';
   const lesson = await loadLesson(targetId);
   const pages = splitPages(lesson);
-  const q = (queryTerm || '').trim().toLowerCase();
-  let foundPg = 0;
-  for (let pi = 0; pi < pages.length; pi++) {
-    const txt = pages[pi].map(k => JSON.stringify(lesson.blocks[k] || '')).join(' ').toLowerCase();
-    if (q && txt.includes(q)) { foundPg = pi; break; }
-  }
-  await openLesson(targetId, foundPg, false);
+  const plain = (v) => String(v || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').toLowerCase();
+  // Look for the term itself, then its other names, then the term without its bracketed part.
+  const names = [queryTerm, ...(glossObj?.al || []), String(queryTerm || '').replace(/\s*\([^)]*\)/g, '')].map(x => plain(x).trim()).filter(Boolean);
+  const pageTxt = pages.map(ks => ks.map(k => { const b = lesson.blocks[k] || {}; return [b.h, b.html, b.svg ? '' : JSON.stringify(b)].map(plain).join(' '); }).join(' '));
+  const marked = glossObj ? pages.findIndex(ks => ks.some(k => JSON.stringify(lesson.blocks[k]).includes('<dfn') && dfnFor(lesson.blocks[k], glossObj))) : -1;
+  let foundPg = marked;
+  for (const n of names) { if (foundPg >= 0) break; foundPg = pageTxt.findIndex(t => t.includes(n)); }
+  await openLesson(targetId, Math.max(0, foundPg), false);
   setTimeout(() => {
     STATE.skipScrollClose = true;
-    const clearGuard = () => setTimeout(() => { STATE.skipScrollClose = false; }, 450);
-    const df = $$('.reader-body dfn').find(el => el.textContent.toLowerCase().includes(q) || (el.dataset.d || '').toLowerCase().includes(q));
-    if (df) {
-      df.scrollIntoView({ behavior: 'auto', block: 'center' });
-      requestAnimationFrame(() => { openTermPop(df); clearGuard(); });
-      return;
-    }
-    const para = $$('.reader-body [data-x]').find(el => el.textContent.toLowerCase().includes(q));
+    const has = (el) => names.some(n => plain(el.textContent).includes(n));
+    const df = $$('.reader-body dfn').find(el => glossObj ? el.dataset.d === glossObj.d : has(el));
+    const para = df || $$('.reader-body [data-x]').find(has) || (glossObj && $('.reader-body h2, .reader-body .blk'));
     if (para) {
       para.scrollIntoView({ behavior: 'auto', block: 'center' });
       requestAnimationFrame(() => {
         const pre = lesson.explain?.[para.dataset.x];
-        if (pre) {
-          const r = document.createRange();
-          r.selectNodeContents(para);
-          openExplainPop(para, { txt: para.textContent.trim(), range: r }, pre, 'e');
-        } else if (glossObj) {
-          openTermPop(Object.assign(para.cloneNode(), { dataset: { d: glossObj.d }, textContent: glossObj.t }));
+        if (df) openTermPop(df);
+        else if (glossObj) openTermPop(para, glossObj);
+        else if (pre) {
+          const range = document.createRange();
+          range.selectNodeContents(para);
+          openExplainPop(para, { txt: para.textContent.trim(), range }, pre, 'e');
         }
-        clearGuard();
       });
-    } else {
-      clearGuard();
     }
+    setTimeout(() => { STATE.skipScrollClose = false; }, 450);
   }, 180);
 }
+function dfnFor(block, term) {
+  const d = document.createElement('div');
+  d.innerHTML = block.html || '';
+  return [...d.querySelectorAll('dfn')].some(x => x.dataset.d === term.d);
+}
 
+function snippet(txt, term) {
+  const i = Math.max(0, txt.toLowerCase().indexOf(term) - 45);
+  return `${i ? '…' : ''}${txt.slice(i, i + 130).trim()}${i + 130 < txt.length ? '…' : ''}`;
+}
 function renderSearch(q) {
   const term = (q || '').trim().toLowerCase();
   const box = $('#searchResults');
@@ -1479,14 +1696,15 @@ function renderSearch(q) {
           rows.push({
             type: e.k?.includes('Section') ? 'Section' : 'In text',
             title: e.t || e.k || cid,
-            sub: (e.d || '').slice(0, 120),
+            sub: snippet(e.d || '', term),
+            hit: true,
             go: () => jumpToTerm(cid, term),
           });
         }
       });
     });
   }
-  const hits = term ? rows.filter(r => (r.title + ' ' + r.sub).toLowerCase().includes(term)).slice(0, 24) : rows.slice(0, 14);
+  const hits = term ? rows.filter(r => r.hit || (r.title + ' ' + r.sub).toLowerCase().includes(term)).slice(0, 24) : rows.slice(0, 14);
   box.innerHTML = hits.map((h, i) => `<button data-sr="${i}" class="course-card" style="padding:11px 12px"><div class="course-body"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span class="course-title" style="font-size:13px">${esc(h.title)}</span><span class="pill live" style="flex:none">${esc(h.type)}</span></div><p class="course-desc" style="margin-bottom:0">${esc(h.sub)}</p></div></button>`).join('') || `<div style="text-align:center;padding:30px 0;font-size:13px;color:var(--mute)">No matches</div>`;
   $$('[data-sr]').forEach(btn => btn.addEventListener('click', () => { closeSheet('searchSheet'); hits[Number(btn.dataset.sr)].go(); }));
 }
@@ -1510,7 +1728,8 @@ async function openLesson(id, pageIdx = 0, autoPlayTutor = false, dir = 'fade') 
 
 async function openExam(id) {
   STATE.caseId = id || L[0]?.id || 'd1';
-  await loadLesson(STATE.caseId);
+  await Promise.all([loadLesson(STATE.caseId), loadRefs()]);
+  STATE.casePick = null;
   STATE.screen = 'exam';
   render();
 }
@@ -1553,6 +1772,7 @@ function bindEvents() {
   }));
   $$('[data-quiz]').forEach(b => b.addEventListener('click', () => {
     const parts = b.dataset.quiz.split(':'), oi = Number(parts.pop()), key = parts.join(':');
+    if (STATE.quizAnswers[key] != null) return; // first answer counts, as on the website
     STATE.quizAnswers[key] = oi;
     const lesson = STATE.lessonsCache[STATE.lessonId];
     const [, bk, qi] = key.split(':');
@@ -1623,7 +1843,6 @@ function bindEvents() {
     const st = STATE.balState?.[key];
     if (!card || !st) return;
     const tilt = Math.max(-14, Math.min(14, (st.cost - st.risk) * 2.5));
-    const ratio = st.cost - st.risk;
     const beam = card.querySelector('.bal-beam');
     if (beam) beam.style.transform = `rotate(${tilt}deg)`;
     card.querySelector('[data-balrc]')?.setAttribute('r', String(12 + st.risk * 1.4));
@@ -1632,11 +1851,7 @@ function bindEvents() {
     const cv = card.querySelector('[data-balcv]'); if (cv) cv.textContent = `${st.cost}/10`;
     const vb = card.querySelector('[data-balv]');
     if (vb) {
-      const verdict = ratio >= 4
-        ? { cls: 'bad', txt: 'Grossly disproportionate — the cost clearly outweighs the risk.' }
-        : ratio >= 1
-          ? { cls: '', txt: 'Borderline — document your judgement carefully.' }
-          : { cls: 'ok', txt: 'Required — the risk justifies the cost, time, and effort.' };
+      const verdict = balanceVerdict(st);
       vb.className = `ex-fb ${verdict.cls}`;
       vb.innerHTML = `<b>${verdict.txt}</b>${st.note ? `<div style="margin-top:4px">${esc(st.note)}</div>` : ''}`;
     }
@@ -1667,8 +1882,7 @@ function bindEvents() {
     const card = $(`[data-calccard="${key}"]`);
     const v = STATE.calcState?.[key];
     if (!card || !v) return;
-    const days = +v.days || 0, insured = (+v.comp || 0) + (+v.dmg || 0);
-    const uninsured = days * ((+v.wage || 0) + (+v.cover || 0) + (+v.prod || 0)) + (+v.hrs || 0) * (+v.rate || 0) + (+v.ex || 0) + (+v.fine || 0) + (+v.prem || 0);
+    const { insured, uninsured } = costSplit(v);
     const uEl = card.querySelector('[data-calc-u]'); if (uEl) uEl.textContent = `£${Math.round(uninsured).toLocaleString()}`;
     const iEl = card.querySelector('[data-calc-i]'); if (iEl) iEl.textContent = `£${Math.round(insured).toLocaleString()}`;
   };
@@ -1724,37 +1938,54 @@ function bindEvents() {
 
   // Review
   $('#flashcard')?.addEventListener('click', () => { STATE.cardFlipped = !STATE.cardFlipped; $('#flashcard').classList.toggle('is-flipped', STATE.cardFlipped); });
-  $$('[data-rate]').forEach(b => b.addEventListener('click', () => { STATE.cardIdx++; STATE.reviewedToday++; STATE.cardFlipped = false; markStudiedToday(); toast(`Scheduled (${b.dataset.rate})`); render(); }));
-  $('#restartCardsBtn')?.addEventListener('click', () => { STATE.cardIdx = 0; STATE.cardFlipped = false; render(); });
+  $$('[data-rate]').forEach(b => b.addEventListener('click', () => { rateCard(b.dataset.rate); render(); }));
+  $('#restartCardsBtn')?.addEventListener('click', () => { STATE.queue = allCards().slice(); STATE.reviewedToday = 0; STATE.cardFlipped = false; render(); });
 
   // Exam
-  $$('[data-case]').forEach(b => b.addEventListener('click', () => openExam(b.dataset.case)));
+  $$('[data-case]').forEach(b => b.addEventListener('click', () => { STATE.caseOpenDoc = 0; openExam(b.dataset.case); }));
   $$('[data-doc]').forEach(b => b.addEventListener('click', () => { const i = Number(b.dataset.doc); STATE.caseOpenDoc = STATE.caseOpenDoc === i ? -1 : i; render(true); }));
-  $('#caseAnswer')?.addEventListener('input', (e) => {
-    const q = STATE.lessonsCache[STATE.caseId]?.case?.qs?.[0]; if (!q) return;
-    STATE.cs[STATE.caseId][q.id].a = e.target.value; writeJSON('e360case', STATE.cs);
+  const onCase = (attr, fn) => $$(`[data-${attr}]`).forEach(b => b.addEventListener('click', () => {
+    const [qid, n] = b.dataset[attr].split(':');
+    const q = caseQ(qid);
+    if (q && fn(q, caseState(qid), Number(n), b) !== false) { saveCase(); render(true); }
+  }));
+  $$('[data-ca],[data-ca2]').forEach(t => t.addEventListener('input', () => {
+    const qid = t.dataset.ca || t.dataset.ca2, S = caseState(qid);
+    if (t.dataset.ca) { S.a = t.value; const w = $(`[data-cwc="${qid}"]`); if (w) w.textContent = wordCount(t.value); } else S.a2 = t.value;
+    S.t = Date.now();
+    saveCase();
+  }));
+  const startMarking = (S, txt) => {
+    if (wordCount(txt) < 15) { toast('Write at least 15 words before checking'); return false; }
+    Object.assign(S, { a: txt, a2: '', st: 'mark', links: {}, cwok: null, score: null, t: Date.now() });
+    STATE.casePick = null;
+    return true;
+  };
+  onCase('ccheck', (q, S) => startMarking(S, S.a));
+  onCase('cremark', (q, S) => startMarking(S, S.a2 || S.a));
+  onCase('cfind', (q, S, j) => { STATE.casePick = { q: q.id, j }; setTimeout(() => $(`#cq-${q.id} .case-ans`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 30); });
+  onCase('csnt', (q, S, i) => { if (STATE.casePick?.q !== q.id) return false; S.links[STATE.casePick.j] = i; STATE.casePick = null; });
+  onCase('cno', (q, S, j) => { S.links[j] = -1; STATE.casePick = null; });
+  onCase('ccw', (q, S, v) => { S.cwok = v === 1; });
+  onCase('cscore', (q, S) => {
+    S.score = Math.min(q.marks, q.pts.filter((p, j) => S.links[j] >= 0).length);
+    S.st = 'done';
+    S.t = Date.now();
+    S.rq = S.score / q.marks < 0.6 ? { f: q.q, a: q.pts } : null; // weak answers come back as review cards
+    STATE.queue = null;
+    markStudiedToday();
   });
-  $('#toggleRevealBtn')?.addEventListener('click', () => {
-    const q = STATE.lessonsCache[STATE.caseId]?.case?.qs?.[0]; if (!q) return;
-    STATE.cs[STATE.caseId][q.id].reveal = !STATE.cs[STATE.caseId][q.id].reveal; writeJSON('e360case', STATE.cs); render(true);
+  onCase('cedit', (q, S) => { S.st = 'write'; STATE.casePick = null; });
+  onCase('creset', (q, S, n, b) => {
+    if (b.dataset.arm !== '1') {
+      b.dataset.arm = '1';
+      b.textContent = 'Tap again to clear your answer';
+      setTimeout(() => { if (b.isConnected) { delete b.dataset.arm; b.textContent = 'Start this question again'; } }, 3500);
+      return false;
+    }
+    STATE.cs[STATE.caseId][q.id] = { st: 'write', a: '', t: Date.now() };
   });
-  $('#aiMarkBtn')?.addEventListener('click', async () => {
-    const q = STATE.lessonsCache[STATE.caseId]?.case?.qs?.[0]; if (!q) return;
-    if (!STATE.sbUser || !STATE.sbc) { toast('Sign in on Profile for AI feedback'); return; }
-    const ans = (STATE.cs[STATE.caseId][q.id].a || '').trim();
-    if (ans.split(/\s+/).length < 10) { toast('Write at least 10 words first'); return; }
-    STATE.aiBusy[q.id] = true; render();
-    try {
-      const { data } = await STATE.sbc.auth.getSession();
-      const r = await fetch(`${REMOTE_ORIGIN}/api/mark`, {
-        method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${data?.session?.access_token}` },
-        body: JSON.stringify({ q: q.q, cw: q.cw || 'Outline', cwdef: '', pts: q.pts || [], sents: ans.split(/(?<=[.!?])\s+/).filter(Boolean) })
-      });
-      const j = await r.json();
-      if (j.ok) { STATE.cs[STATE.caseId][q.id].ai = j; writeJSON('e360case', STATE.cs); toast('AI feedback ready ✓'); }
-    } catch { toast('Could not reach AI marking'); }
-    STATE.aiBusy[q.id] = false; render();
-  });
+  $$('[data-cai]').forEach(b => b.addEventListener('click', () => askAI(b.dataset.cai)));
 
   // Profile name & photo upload
   $('#saveNameBtn')?.addEventListener('click', () => {
@@ -1790,8 +2021,8 @@ function bindEvents() {
     reader.readAsDataURL(file);
   });
   $('#openGateBtn')?.addEventListener('click', () => { STATE.guestSkipped = false; showAuthGateIfNeeded(); });
-  $('#syncNowBtn')?.addEventListener('click', async () => { await pushProgress(true); toast('Synced ✓'); });
-  $('#signOutBtn')?.addEventListener('click', async () => { await STATE.sbc?.auth.signOut(); STATE.sbUser = null; toast('Signed out'); render(); });
+  $('#syncNowBtn')?.addEventListener('click', async () => { toast(await pullProgress() ? 'Synced ✓' : 'Could not sync. Check your connection.'); });
+  $('#signOutBtn')?.addEventListener('click', async () => { await pushProgress(false); await STATE.sbc?.auth.signOut(); STATE.sbUser = null; toast('Signed out'); render(); });
   $('#profileDarkSwitch')?.addEventListener('click', () => { STATE.set.theme = STATE.set.theme === 'dark' ? 'light' : 'dark'; applySettings(); render(); });
   $('#profileTutorSwitch')?.addEventListener('click', () => { STATE.set.style = STATE.set.style === 'read' ? 'tutor' : 'read'; applySettings(); render(); });
   $('#checkUpdatesBtn')?.addEventListener('click', () => { toast('Checking for updates…'); refreshCourseManifest(true); });
@@ -1883,7 +2114,7 @@ $('#auPlayBtn').addEventListener('click', () => {
     if (AU.page < STATE.pages.length - 1) playPage(AU.page + 1, 0, false);
     else stopTutor();
   } else {
-    playPage(AU.page, AU.idx, true);
+    playPage(AU.page, AU.idx, true, audioEl.currentTime > 0.05 ? audioEl.currentTime : null); // carry on from the exact spot
   }
   armAutoCollapse();
 });
@@ -2005,7 +2236,7 @@ $('#gateMagicBtn').addEventListener('click', async () => {
   const em = $('#gateForm input[name=em]').value.trim();
   if (!em) { $('#gateMsg').textContent = 'Enter your email address first.'; return; }
   if (!STATE.sbc) { $('#gateMsg').textContent = 'Connect to internet to sign in.'; return; }
-  const { error } = await STATE.sbc.auth.signInWithOtp({ email: em, options: { emailRedirectTo: `${REMOTE_ORIGIN}/` } });
+  const { error } = await STATE.sbc.auth.signInWithOtp({ email: em, options: { emailRedirectTo: AUTH_RETURN } });
   $('#gateMsg').textContent = error ? error.message : 'Check your email for a sign-in link.';
 });
 $('#gateForm').addEventListener('submit', async (e) => {
@@ -2014,27 +2245,58 @@ $('#gateForm').addEventListener('submit', async (e) => {
   const f = e.target, em = f.em.value.trim(), pw = f.pw.value, nm = f.name?.value.trim();
   $('#gateMsg').textContent = 'Please wait…';
   if (STATE.gateMode === 'up') {
-    const { data, error } = await STATE.sbc.auth.signUp({ email: em, password: pw, options: { data: nm ? { full_name: nm } : undefined, emailRedirectTo: `${REMOTE_ORIGIN}/` } });
+    const { data, error } = await STATE.sbc.auth.signUp({ email: em, password: pw, options: { data: nm ? { full_name: nm } : undefined, emailRedirectTo: AUTH_RETURN } });
     if (error) { $('#gateMsg').textContent = error.message; return; }
     if (nm) { STATE.profile.name = nm; writeJSON('e360profile', STATE.profile); }
     $('#gateMsg').textContent = data?.session ? 'Account created!' : 'Check your email to confirm your account.';
-    if (data?.session) { STATE.sbUser = data.session.user; showAuthGateIfNeeded(); render(); }
+    if (data?.session) { setUser(data.session.user); render(true); }
   } else {
     const { data, error } = await STATE.sbc.auth.signInWithPassword({ email: em, password: pw });
     if (error) { $('#gateMsg').textContent = error.message; return; }
-    STATE.sbUser = data.user;
-    showAuthGateIfNeeded();
-    pullProgress();
-    render();
+    $('#gateMsg').textContent = '';
+    setUser(data.user);
+    render(true);
   }
 });
 
 /* Boot */
 applySettings();
-showAuthGateIfNeeded();
+if (!hasSavedSession()) showAuthGateIfNeeded();
 render();
 loadRefs();
 ensureCards().then(() => updateChrome());
 initSupabase();
 refreshCourseManifest(false);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshCourseManifest(false); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') refreshCourseManifest(false);
+  else pushProgress(false);
+});
+setInterval(() => pushProgress(false), 15000);
+
+/* ---------- Android: back button and sign-in links ---------- */
+function goBack() {
+  if ($('.xw')) { clearExplainPop(); return true; }
+  const sheet = $('.sheet-backdrop.open');
+  if (sheet) { closeSheet(sheet.id); return true; }
+  if (AU.exp) { setPlayerExpanded(false); return true; }
+  if (!$('#authGate').classList.contains('hidden')) return false;
+  if (STATE.screen === 'reader') { $('#backBtn').click(); return true; }
+  if (STATE.screen !== 'home') { STATE.screen = 'home'; render(); return true; }
+  return false;
+}
+async function openAuthLink(url) {
+  if (!/^dev\.exxplainer360\.app:\/\/login/.test(url || '')) return;
+  const code = new URL(url).searchParams.get('code');
+  for (let i = 0; i < 40 && !STATE.sbc; i++) await new Promise(r => setTimeout(r, 100));
+  if (!code || !STATE.sbc) { toast('That sign-in link did not work. Please ask for a new one.'); return; }
+  const { error } = await STATE.sbc.auth.exchangeCodeForSession(code);
+  toast(error ? 'That sign-in link has expired. Please ask for a new one.' : 'Signed in ✓');
+}
+{
+  const app = window.Capacitor?.Plugins?.App;
+  if (NATIVE && app) {
+    app.addListener('backButton', () => { if (!goBack()) app.exitApp(); });
+    app.addListener('appUrlOpen', (e) => openAuthLink(e?.url));
+    app.getLaunchUrl?.().then(r => openAuthLink(r?.url)).catch(() => {});
+  }
+}

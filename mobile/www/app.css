@@ -880,3 +880,23 @@ button:active { transform: scale(0.975); }
 .sheet-panel { transition: transform 0.32s var(--ease-out) !important; }
 .full-player { transition: transform 0.34s var(--ease-out), opacity 0.22s ease !important; }
 .pg-dock { transition: transform 0.3s var(--ease-out), opacity 0.2s ease !important; }
+
+/* Case-study answer marking */
+.case-doc { padding: 10px 14px 14px; border-top: 1px solid var(--rule); font-size: 13px; line-height: 1.55; overflow-x: auto; }
+.case-ans { font-size: 13.5px; line-height: 1.6; padding: 10px 11px; border-radius: 10px; border: 1px solid var(--rule); }
+.case-ans.picking { border-color: var(--acc); }
+.case-ans.picking .case-snt { border-bottom: 1.5px dashed var(--acc); cursor: pointer; }
+.case-pick { font-size: 12.5px; margin-bottom: 8px; padding: 8px 10px; border-radius: 8px; background: var(--tint); }
+.case-snt.lk { background: var(--okbg); }
+.case-snt sup { font-size: 10px; font-weight: 700; color: var(--ok); margin-left: 2px; }
+.case-pt { font-size: 13px; line-height: 1.45; padding: 10px 11px; border-radius: 10px; border: 1px solid var(--rule); }
+.case-pt.yes { border-color: var(--ok); }
+.case-pt.no { border-color: var(--bad); }
+.case-row { display: flex; gap: 7px; margin-top: 8px; }
+.case-row button { flex: 1; min-height: 38px; border-radius: 9px; border: 1px solid var(--rule); background: var(--page); color: var(--ink); font-size: 12px; font-weight: 600; }
+.case-row button.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+.case-ai { font-size: 12.5px; line-height: 1.45; padding-left: 9px; border-left: 3px solid var(--ok); }
+.case-ai.diff { border-left-color: var(--bad); }
+.case-ai span { display: block; color: var(--mute); }
+.brand-btn:disabled { opacity: 1; color: inherit; }
+body.in-reader .brand-mark { display: none; }

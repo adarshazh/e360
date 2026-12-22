@@ -1049,10 +1049,10 @@ function gateBlocks(h){if(!needsAccount(h)||sbUser)return false;
   authModal('up',true);return true}
 function afterSignIn(){$$('.gatew').forEach(w=>w.remove());let want='';try{want=sessionStorage.getItem('e360want')||'';sessionStorage.removeItem('e360want')}catch(e){}if(want){closeAuth();location.hash=want}}
 const SB_URL='https://jvyguspplasdmgwpiyri.supabase.co',SB_KEY='sb_publishable_gv4DILSMKl9JaObZku-etw_cbeqVfM0';
-const AKEYS=['e360done','e360pos','e360rev','e360days','e360set','e360case'];
+const AKEYS=['e360done','e360pos','e360rev','e360days','e360set','e360case','e360profile','e360app'];
 let SBC=null,sbUser=null,lastSent='';
 function localBundle(){const o={};AKEYS.forEach(k=>{try{const v=localStorage.getItem(k);if(v)o[k]=JSON.parse(v)}catch(e){}});return o}
-function mergeBundles(a,b){const o={...a};
+function mergeBundles(a,b){const o={...b,...a};['e360profile','e360app'].forEach(k=>{if(b[k])o[k]=b[k]});/* owned by the mobile app */
   o.e360done={...(a.e360done||{}),...(b.e360done||{})};
   const pa=a.e360pos||{},pb=b.e360pos||{};o.e360pos={...pa};Object.keys(pb).forEach(k=>{if(!pa[k]||(pb[k].t||0)>(pa[k].t||0))o.e360pos[k]=pb[k]});
   if(a.e360rev||b.e360rev){if(Array.isArray(a.e360rev)||Array.isArray(b.e360rev))o.e360rev=(a.e360rev||[]).length>=(b.e360rev||[]).length?a.e360rev:b.e360rev;else o.e360rev={...(b.e360rev||{}),...(a.e360rev||{})}}
@@ -1692,6 +1692,7 @@ function boardHide(keepPeek){BD.t.forEach(clearTimeout);BD.t=[];BD.sc=-1;BD.u=0;
 /* ---------- settings ---------- */
 let SET={explain:true,theme:'system',size:1,paper:'default',font:'serif',auto:true,pages:true,rate:1,voice:'',engine:'auto',pauseEx:true,bvoice:'',rvoice:'h',style:'tutor',slides:true,readfirst:true};
 try{Object.assign(SET,JSON.parse(localStorage.getItem('e360set')||'{}'))}catch(e){}
+if(typeof SET.size!=='number'||!(SET.size>0))SET.size=1;if(SET.font!=='sans')SET.font='serif';if(!['light','dark'].includes(SET.theme))SET.theme='system';
 if({u:1,f:1,m:1}[SET.rvoice])SET.rvoice={u:'h',f:'e',m:'g'}[SET.rvoice];
 const PAPERS={default:['#fbfaf7','Default'],white:['#ffffff','White'],sage:['#eef3ea','Sage'],cream:['#f8f3e6','Cream']};
 function applySet(){const r=document.documentElement;
