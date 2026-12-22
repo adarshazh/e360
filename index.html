@@ -1049,10 +1049,10 @@ function gateBlocks(h){if(!needsAccount(h)||sbUser)return false;
   authModal('up',true);return true}
 function afterSignIn(){$$('.gatew').forEach(w=>w.remove());let want='';try{want=sessionStorage.getItem('e360want')||'';sessionStorage.removeItem('e360want')}catch(e){}if(want){closeAuth();location.hash=want}}
 const SB_URL='https://jvyguspplasdmgwpiyri.supabase.co',SB_KEY='sb_publishable_gv4DILSMKl9JaObZku-etw_cbeqVfM0';
-const AKEYS=['e360done','e360pos','e360rev','e360days','e360set','e360case'];
+const AKEYS=['e360done','e360pos','e360rev','e360days','e360set','e360case','e360profile','e360app'];
 let SBC=null,sbUser=null,lastSent='';
 function localBundle(){const o={};AKEYS.forEach(k=>{try{const v=localStorage.getItem(k);if(v)o[k]=JSON.parse(v)}catch(e){}});return o}
-function mergeBundles(a,b){const o={...a};
+function mergeBundles(a,b){const o={...b,...a};['e360profile','e360app'].forEach(k=>{if(b[k])o[k]=b[k]});/* owned by the mobile app */
   o.e360done={...(a.e360done||{}),...(b.e360done||{})};
   const pa=a.e360pos||{},pb=b.e360pos||{};o.e360pos={...pa};Object.keys(pb).forEach(k=>{if(!pa[k]||(pb[k].t||0)>(pa[k].t||0))o.e360pos[k]=pb[k]});
   if(a.e360rev||b.e360rev){if(Array.isArray(a.e360rev)||Array.isArray(b.e360rev))o.e360rev=(a.e360rev||[]).length>=(b.e360rev||[]).length?a.e360rev:b.e360rev;else o.e360rev={...(b.e360rev||{}),...(a.e360rev||{})}}
@@ -1354,7 +1354,7 @@ async function showMode(box,m){
 let ttsCap=null;(async()=>{try{if(window.claude)ttsCap=await claude.use('tts');if(ttsCap&&matchMedia('(pointer:coarse)').matches)document.body.classList.add('hostspk')}catch(e){}})();
 const AU={on:false,state:'idle',page:0,idx:0,items:[],run:0,engine:null};
 const SPEEDS_C=[0.75,1,1.25,1.5],SPEEDS_B=[0.75,1,1.25,1.5,1.75,2];
-const say=t=>t.replace(/\bs\.(\d)/g,'section $1').replace(/\breg\.\s?(\d)/g,'regulation $1').replace(/\bregs\b/g,'regulations').replace(/\be\.g\./g,'for example').replace(/\bi\.e\./g,'that is').replace(/dB\(A\)/g,'decibels A').replace(/\bHSWA\b/g,'H S W A').replace(/\bIIDB\b/g,'I I D B').replace(/\bOSH\b/g,'O S H').replace(/\bNOHSC\b/g,'N O H S C').replace(/\bCNC\b/g,'C N C').replace(/(\d)\s?mm\b/g,'$1 millimetres').replace(/…/g,'.').replace(/\s+/g,' ').trim();
+const say=t=>t.replace(/\bs\.(\d)/g,'section $1').replace(/\breg\.\s?(\d)/g,'regulation $1').replace(/\bregs\b/g,'regulations').replace(/\be\.g\./g,'for example').replace(/\bi\.e\./g,'that is').replace(/dB\(A\)/g,'decibels A').replace(/\bHSWA\b/g,'H S W A').replace(/\bIIDB\b/g,'I I D B').replace(/\bOSH\b/g,'O S H').replace(/\bNOHSC\b/g,'N O H S C').replace(/\bCNC\b/g,'C N C').replace(/\b([CRP])(\d)(\d)(\d)\b/g,'$1 $2 $3 $4').replace(/\bDI(\d)\b/g,'D I $1').replace(/\bILO\b/g,'I L O').replace(/\bUN\b/g,'U N').replace(/(\d)\s?mm\b/g,'$1 millimetres').replace(/…/g,'.').replace(/\s+/g,' ').trim();
 function sentRanges(el){const t=el.textContent,out=[];const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);const nodes=[];let pos=0,n;while(n=w.nextNode()){nodes.push([n,pos]);pos+=n.data.length}
   const ends=[];const re=/[.!?]["”’)]?(\s+)/g;let m;while(m=re.exec(t)){const before=t.slice(Math.max(0,m.index-6),m.index+1);if(ABBR.test(before))continue;ends.push(m.index+m[0].length)}ends.push(t.length);
   const loc=p=>{for(let i=nodes.length-1;i>=0;i--)if(nodes[i][1]<=p)return[nodes[i][0],Math.min(p-nodes[i][1],nodes[i][0].data.length)]};
@@ -1692,6 +1692,7 @@ function boardHide(keepPeek){BD.t.forEach(clearTimeout);BD.t=[];BD.sc=-1;BD.u=0;
 /* ---------- settings ---------- */
 let SET={explain:true,theme:'system',size:1,paper:'default',font:'serif',auto:true,pages:true,rate:1,voice:'',engine:'auto',pauseEx:true,bvoice:'',rvoice:'h',style:'tutor',slides:true,readfirst:true};
 try{Object.assign(SET,JSON.parse(localStorage.getItem('e360set')||'{}'))}catch(e){}
+if(typeof SET.size!=='number'||!(SET.size>0))SET.size=1;if(SET.font!=='sans')SET.font='serif';if(!['light','dark'].includes(SET.theme))SET.theme='system';
 if({u:1,f:1,m:1}[SET.rvoice])SET.rvoice={u:'h',f:'e',m:'g'}[SET.rvoice];
 const PAPERS={default:['#fbfaf7','Default'],white:['#ffffff','White'],sage:['#eef3ea','Sage'],cream:['#f8f3e6','Cream']};
 function applySet(){const r=document.documentElement;
