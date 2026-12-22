@@ -24,7 +24,9 @@ jobs:
         with:
           fetch-depth: 0
       - name: Check the app code
-        run: node --check mobile/www/app.js
+        run: |
+          for f in mobile/www/js/*.js; do node --check "$f"; done
+          node mobile/scripts/check-content.js
       - name: Pack the update
         run: |
           BUILD=$(git rev-list --count HEAD)
