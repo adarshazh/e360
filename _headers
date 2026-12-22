@@ -1,18 +1,22 @@
 /audio/*
   Cache-Control: public, max-age=604800
+  Access-Control-Allow-Origin: *
 /lessons.js
   Cache-Control: public, max-age=300
+  Access-Control-Allow-Origin: *
 /
   Cache-Control: public, max-age=300
 /lessons/*
   Cache-Control: public, max-age=31536000, immutable
+  Access-Control-Allow-Origin: *
 /search.json
   Cache-Control: public, max-age=31536000, immutable
+  Access-Control-Allow-Origin: *
 /refs.json
   Cache-Control: public, max-age=31536000, immutable
+  Access-Control-Allow-Origin: *
 /sw.js
   Cache-Control: no-cache
 /manifest.webmanifest
   Content-Type: application/manifest+json; charset=utf-8
   Cache-Control: public, max-age=3600
-

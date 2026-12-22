@@ -4,24 +4,26 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no" />
   <title>Exxplainer 360</title>
+  <link rel="icon" href="icon-192.png" type="image/png" />
   <meta name="theme-color" content="#1934CF" />
   <link rel="stylesheet" href="app.css" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- Top Header -->
-    <header class="app-header">
-      <button id="backBtn" class="icon-btn hidden" aria-label="Back">
+    <!-- Top Header (auto-hides smoothly while scrolling in reader) -->
+    <header class="app-header" id="appHeader">
+      <button id="backBtn" class="icon-btn hidden" aria-label="Back to books">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
       </button>
       <button id="brandBtn" class="brand-btn" aria-label="Home">
         <span class="brand-mark"><img src="logo-mark.png" alt="e360" /></span>
-        <div style="min-width:0">
+        <div class="brand-copy">
           <div id="headerTitle" class="header-title">Exxplainer 360</div>
-          <div id="headerSub" class="header-sub">HSE learning, explained</div>
+          <div id="headerSub" class="header-sub">Health and safety, explained</div>
         </div>
       </button>
       <div class="header-actions">
+        <button id="headerAvatarBtn" class="header-ava-btn" aria-label="Profile" title="Profile"></button>
         <button id="openSearchBtn" class="icon-btn" aria-label="Search">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
         </button>
@@ -35,30 +37,8 @@
     <!-- Scrollable Screen Content -->
     <main id="screen" class="screen-content"></main>
 
-    <!-- Mini Audio Tutor Player -->
-    <div id="miniPlayer" class="mini-player hidden">
-      <button id="audioPlayBtn" class="play-fab" aria-label="Play or pause tutor">
-        <svg id="audioIcon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-      </button>
-      <div class="audio-meta">
-        <div class="audio-row">
-          <span id="audioTitle" class="audio-title">Tutor narration</span>
-          <span id="audioTime" class="audio-time">0:00 / 0:00</span>
-        </div>
-        <div id="seekBar" class="seek-bar"><div id="seekFill" class="seek-fill"></div></div>
-      </div>
-      <button id="speedBtn" class="speed-btn">1×</button>
-    </div>
-
-    <!-- Reader Pager -->
-    <div id="readerPager" class="pager hidden">
-      <button id="prevPgBtn" class="pg-back">← Back</button>
-      <span id="pgLabel" class="pg-lbl">Page 1 of 1</span>
-      <button id="nextPgBtn" class="pg-next">Next →</button>
-    </div>
-
-    <!-- Bottom Navigation -->
-    <nav class="bottom-nav" aria-label="Main navigation">
+    <!-- Main 5-Tab Bottom Navigation (hidden in Reader for maximum reading space) -->
+    <nav id="bottomNav" class="bottom-nav" aria-label="Main navigation">
       <button class="nav-tab active" data-tab="home">
         <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>
         <span>Home</span>
@@ -83,14 +63,114 @@
     </nav>
   </div>
 
-  <!-- Reading Settings Bottom Sheet -->
+  <!-- Compact Floating Reader Pill Dock with Center Tutor Orb (auto-hides on scroll) -->
+  <div id="pgDock" class="pg-dock hidden" aria-label="Chapter navigation and tutor">
+    <button id="prevPgBtn" class="dk-arrow" aria-label="Previous page">‹</button>
+    <span id="pgLabel" class="dk-meta">1/24</span>
+    <button id="tutorOrb" class="tutor-orb" aria-label="Tutor audio controls">
+      <svg class="orb-ring" viewBox="0 0 64 64" aria-hidden="true">
+        <circle class="orb-track" cx="32" cy="32" r="29" />
+        <circle id="orbBar" class="orb-bar" cx="32" cy="32" r="29" pathLength="100" />
+      </svg>
+      <span id="orbIcon" class="orb-in"></span>
+    </button>
+    <span id="orbRemain" class="dk-meta">Tutor</span>
+    <button id="nextPgBtn" class="dk-arrow" aria-label="Next page">›</button>
+  </div>
+
+  <!-- Floating Tutor Orb Tip ("Your turn · tap here when done ▶") -->
+  <button id="orbTip" class="orb-tip hidden"></button>
+
+  <!-- Expandable Full Audio Player (smoothly expands from the center Tutor Orb) -->
+  <div id="fullPlayer" class="full-player" role="region" aria-label="Audio tutor player">
+    <div class="fp-top">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--acc);flex:none"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><rect x="17" y="14" width="4" height="7" rx="1.5"/></svg>
+      <b id="auTitle" class="fp-title">Tutor</b>
+      <span id="auPage" class="fp-page">1/24</span>
+      <button id="auMinBtn" class="fp-ico-sm" aria-label="Collapse to orb" title="Collapse">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+      <button id="auStopBtn" class="fp-ico-sm" aria-label="Stop tutor" title="Stop">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div id="auTurn" class="fp-turn hidden"></div>
+    <div id="seekBar" class="fp-bar" role="slider" aria-label="Playback position">
+      <div id="seekFill" class="fp-fill"></div>
+    </div>
+    <div class="fp-times">
+      <span id="auElapsed">0:00</span>
+      <span id="auRemain">-0:00</span>
+    </div>
+    <div class="fp-ctrls">
+      <button id="speedBtn" class="fp-spd" aria-label="Playback speed">1×</button>
+      <button id="auPrevBtn" class="fp-btn" aria-label="Previous cue">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>
+      </button>
+      <button id="auPlayBtn" class="fp-pp" aria-label="Play or pause">
+        <svg id="auPlayIcon" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+      </button>
+      <button id="auNextBtn" class="fp-btn" aria-label="Next cue">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>
+      </button>
+      <button id="auSlidesBtn" class="fp-ext on" aria-label="Toggle slides" title="Show slides">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/></svg>
+      </button>
+      <button id="auPauseExBtn" class="fp-ext on" aria-label="Stop at exercises" title="Stop at exercises">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Floating Classroom Slide / Pulled Diagram Board -->
+  <div id="tutorBoard" class="tutor-board hidden" role="img" aria-label="Tutor slide">
+    <div id="boardContent" class="board-content"></div>
+    <span id="boardLabel" class="board-label">Slide</span>
+    <button id="boardCloseBtn" class="board-close" aria-label="Hide slide">×</button>
+  </div>
+
+  <!-- Welcome / Sign-In / Sign-Up Gate -->
+  <div id="authGate" class="auth-gate hidden" role="dialog" aria-modal="true" aria-label="Sign in to Exxplainer 360">
+    <div class="auth-gate-inner">
+      <div class="auth-hero">
+        <div class="auth-logo"><img src="logo-mark.png" alt="Exxplainer 360" /></div>
+        <h1 class="serif">Health and safety,<br />explained.</h1>
+        <p>Interactive NEBOSH Diploma study books with a classroom tutor, animated slides, exercises, and exam practice.</p>
+      </div>
+      <div class="auth-card">
+        <div class="seg seg-2" style="margin-bottom:14px">
+          <button id="gateTabUp" class="active" type="button">Create account</button>
+          <button id="gateTabIn" type="button">Sign in</button>
+        </div>
+        <form id="gateForm" class="stack" style="gap:10px">
+          <label class="field-lbl" id="gateNameWrap">Your name
+            <input class="field-input" type="text" name="name" autocomplete="name" placeholder="e.g. Aarav Kulkarni" />
+          </label>
+          <label class="field-lbl">Email address
+            <input class="field-input" type="email" name="em" autocomplete="email" required placeholder="you@example.com" />
+          </label>
+          <label class="field-lbl">Password
+            <input class="field-input" type="password" name="pw" autocomplete="new-password" minlength="8" required placeholder="Minimum 8 characters" />
+          </label>
+          <button class="btn-primary" id="gateSubmitBtn" type="submit">Create free account</button>
+          <div id="gateMsg" class="auth-msg" role="status"></div>
+        </form>
+        <div class="auth-links">
+          <button id="gateMagicBtn" type="button">Email me a sign-in link instead</button>
+          <button id="gateGuestBtn" type="button" class="guest-link">Browse offline as guest →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reading & Listening Settings Bottom Sheet -->
   <div id="settingsSheet" class="sheet-backdrop" role="dialog" aria-modal="true" aria-label="Reading settings">
     <div class="sheet-panel">
       <div class="sheet-head">
         <span class="sheet-grab"></span>
         <div class="sheet-title-row">
-          <span>Reading &amp; audio settings</span>
-          <button data-close="settingsSheet" style="border:0;background:none;color:var(--acc);font-weight:700;font-size:13px">Done</button>
+          <span>Reading &amp; tutor settings</span>
+          <button data-close="settingsSheet" class="sheet-done">Done</button>
         </div>
       </div>
       <div class="sheet-body">
@@ -114,7 +194,7 @@
           <div>
             <div class="reader-kicker" style="margin-bottom:6px">Text size</div>
             <div class="opt-grid-4" style="gap:4px">
-              <button class="opt-chip" data-set-size="sm">A-</button>
+              <button class="opt-chip" data-set-size="sm">A−</button>
               <button class="opt-chip" data-set-size="md">A</button>
               <button class="opt-chip" data-set-size="lg">A+</button>
               <button class="opt-chip" data-set-size="xl">A++</button>
@@ -128,41 +208,49 @@
             </div>
           </div>
         </div>
+        <div>
+          <div class="reader-kicker" style="margin-bottom:6px">Listening style</div>
+          <div class="opt-grid-2">
+            <button class="opt-chip" data-set-style="tutor">Tutor explains</button>
+            <button class="opt-chip" data-set-style="read">Read aloud</button>
+          </div>
+        </div>
+        <div class="card" style="padding:0;overflow:hidden">
+          <div class="toggle-row">
+            <div><div class="tg-t">Read the text first</div><div class="tg-s">Tutor reads each paragraph, then explains it</div></div>
+            <button class="switch" data-sw="readfirst"><span></span></button>
+          </div>
+          <div class="toggle-row">
+            <div><div class="tg-t">Show slides &amp; diagrams</div><div class="tg-s">Classroom visuals pop up while tutor speaks</div></div>
+            <button class="switch" data-sw="slides"><span></span></button>
+          </div>
+          <div class="toggle-row">
+            <div><div class="tg-t">Stop at exercises</div><div class="tg-s">Pauses so you can try each exercise</div></div>
+            <button class="switch" data-sw="pauseEx"><span></span></button>
+          </div>
+          <div class="toggle-row">
+            <div><div class="tg-t">Tap sentences to explain</div><div class="tg-s">Speech-bubble examples on every sentence</div></div>
+            <button class="switch" data-sw="explain"><span></span></button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
 
   <!-- Search Bottom Sheet -->
   <div id="searchSheet" class="sheet-backdrop" role="dialog" aria-modal="true" aria-label="Search">
-    <div class="sheet-panel" style="height:80%">
+    <div class="sheet-panel" style="height:82%">
       <div class="sheet-head">
         <span class="sheet-grab"></span>
         <div style="width:100%;display:flex;align-items:center;gap:8px">
           <div class="search-box" style="flex:1">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--mute)"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5" stroke-linecap="round"/></svg>
-            <input id="searchInput" type="search" placeholder="Search DI1, negligence, enforcement..." />
+            <input id="searchInput" type="search" placeholder="Search DI1, legislation, enforcement…" />
           </div>
-          <button data-close="searchSheet" style="border:0;background:none;color:var(--acc);font-weight:700;font-size:13px">Close</button>
+          <button data-close="searchSheet" class="sheet-done">Close</button>
         </div>
       </div>
       <div id="searchResults" class="sheet-body"></div>
-    </div>
-  </div>
-
-  <!-- Explain / Glossary Bottom Sheet -->
-  <div id="explainSheet" class="sheet-backdrop" role="dialog" aria-modal="true" aria-label="Explanation">
-    <div class="sheet-panel">
-      <div class="sheet-head">
-        <span class="sheet-grab"></span>
-        <div class="sheet-title-row">
-          <span id="explainBadge" class="pill" style="background:rgba(224,161,0,0.2);color:#8a5d00">Tutor explains</span>
-          <button data-close="explainSheet" style="border:0;background:none;color:var(--acc);font-weight:700;font-size:13px">Got it</button>
-        </div>
-      </div>
-      <div class="sheet-body">
-        <h3 id="explainTitle" class="serif" style="margin:0;font-size:18px"></h3>
-        <div id="explainBody" style="font-size:14.5px;line-height:1.6"></div>
-      </div>
     </div>
   </div>
 

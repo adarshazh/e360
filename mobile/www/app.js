@@ -1,15 +1,23 @@
-/* Exxplainer 360 — Native-feeling Android App (Capacitor)
-   Matches the approved prototype UI and runs on the real e360 repo data,
-   Supabase Auth/sync, tutor audio, and /api/mark AI second opinion. */
+/* Exxplainer 360 — Mobile App (matches real e360 classroom tutor & UI)
+   - Exact 1-to-1 page split with index.html (d1: 24 pages, d2: 8 pages)
+   - Classroom tutor audio (read first + explain) using audio/dX/k/h/tXX.mp3
+   - Animated SVG presentation slides (lesson.film[s]) + pulled diagrams
+   - Exact per-sentence speech-bubble pop-up with pointer arrow & 4-option bar
+   - Collapsible bottom-middle Tutor Orb <-> Full frosted-glass player
+   - Auto-hiding header & compact floating dock while reading
+   - Welcome sign-in/up gate + Profile name & photo upload */
 
 const REMOTE_ORIGIN = 'https://exxplainer360.pages.dev';
 const SB_URL = 'https://jvyguspplasdmgwpiyri.supabase.co';
 const SB_KEY = 'sb_publishable_gv4DILSMKl9JaObZku-etw_cbeqVfM0';
-const AKEYS = ['e360done', 'e360pos', 'e360rev', 'e360days', 'e360set', 'e360case'];
+const AKEYS = ['e360done', 'e360pos', 'e360rev', 'e360days', 'e360set', 'e360case', 'e360profile'];
+const EX = ['quiz','sort','dnd','order','cloze','hotspot','scenario','balance','costcalc','think','examq','flash','reflect','timeline','tabs'];
+const PAUSE = ['quiz','sort','dnd','order','cloze','hotspot','scenario','think','balance','costcalc','examq','reflect'];
 const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2];
+const ABBR = /\b(etc|reg|regs|s|e\.g|i\.e|No|ss|para|cf|vs|Mr|Dr|St)\.$/i;
 
 const COURSES = [
-  { id: 'nebosh', title: 'NEBOSH International Diploma', desc: '3 books, tutor per chapter, exercises & exam practice.', col: '#1934CF', live: true },
+  { id: 'nebosh', title: 'NEBOSH International Diploma', desc: '3 books, classroom tutor per chapter, slides & exam practice.', col: '#1934CF', live: true },
   { id: 'igc', title: 'NEBOSH IGC', desc: 'Practical management & workplace hazards guide.', col: '#1f6f64', live: false },
   { id: 'fire', title: 'Fire safety', desc: 'Prevention, detection, evacuation & legal duties.', col: '#a24f33', live: false },
   { id: 'const', title: 'Construction safety', desc: 'Site hazards, lifting, excavations & CDM control.', col: '#b7791f', live: false },
@@ -17,13 +25,13 @@ const COURSES = [
   { id: 'env', title: 'Environmental management', desc: 'Pollution control, waste duties & ISO 14001.', col: '#2f7d3a', live: false },
 ];
 
-const C = window.COURSE || { units: [] };
-const L = window.LESSONS || [];
-const U = Object.fromEntries(C.units.map(u => [u.id, u]));
-
 const readJSON = (k, fb) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch { return fb; } };
 const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+
+let C = readJSON('e360live_course', null) || window.COURSE || { units: [] };
+let L = readJSON('e360live_lessons', null) || window.LESSONS || [];
+let U = Object.fromEntries(C.units.map(u => [u.id, u]));
 
 const STATE = {
   screen: 'home',
@@ -37,32 +45,43 @@ const STATE = {
   cards: [],
   cardIdx: 0,
   cardFlipped: false,
+  reviewedToday: 0,
   caseId: L[0]?.id || 'd1',
   caseOpenDoc: -1,
   quizAnswers: {},
   tabsActive: {},
   thinkOpen: {},
-  audioPlaying: false,
-  audioSpeed: 1,
-  audioSrc: '',
-  audioTime: 0,
-  audioDur: 0,
+  dndPick: null,
+  dndPlaced: {},
   done: readJSON('e360done', {}),
   pos: readJSON('e360pos', {}),
   rev: readJSON('e360rev', {}),
   days: readJSON('e360days', []),
   cs: readJSON('e360case', {}),
-  set: Object.assign({ theme: 'light', paper: 'default', font: 'book', size: 'md' }, readJSON('e360set', {})),
+  profile: Object.assign({ name: '', photo: '' }, readJSON('e360profile', {})),
+  set: Object.assign({
+    theme: 'light', paper: 'default', font: 'book', size: 'md',
+    style: 'tutor', readfirst: true, slides: true, pauseEx: true, explain: true, rate: 1,
+  }, readJSON('e360set', {})),
   aiBusy: {},
   sbUser: null,
   sbc: null,
   lastSent: '',
-  authMsg: '',
-  authMode: 'in',
+  gateMode: 'up',
+  guestSkipped: (() => { try { return sessionStorage.getItem('e360guest') === '1'; } catch { return false; } })(),
+  activeExplainEl: null,
+  activeExplainKey: null,
+  activeExplainRange: null,
 };
 
+/* Audio / Tutor runtime state */
+const AU = {
+  on: false, state: 'idle', page: 0, idx: 0, items: [], run: 0,
+  exp: false, expT: null, ctx: null, raf: 0, lastCue: -1,
+  boardKey: '', boardHidden: false, boardTimers: [],
+};
 const audioEl = new Audio();
-audioEl.preload = 'metadata';
+audioEl.preload = 'auto';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
@@ -76,96 +95,19 @@ function toast(msg) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
 }
 
-function applySettings() {
-  const r = document.documentElement;
-  r.dataset.theme = STATE.set.theme || 'light';
-  r.dataset.paper = STATE.set.paper || 'default';
-  r.dataset.readerFont = STATE.set.font || 'book';
-  r.dataset.readerSize = STATE.set.size || 'md';
-  writeJSON('e360set', STATE.set);
-  $$('[data-set-theme]').forEach(b => b.classList.toggle('active', b.dataset.setTheme === STATE.set.theme));
-  $$('[data-set-paper]').forEach(b => b.classList.toggle('active', b.dataset.setPaper === STATE.set.paper));
-  $$('[data-set-size]').forEach(b => b.classList.toggle('active', b.dataset.setSize === STATE.set.size));
-  $$('[data-set-font]').forEach(b => b.classList.toggle('active', b.dataset.setFont === STATE.set.font));
-}
-
-function openSheet(id) {
-  document.getElementById(id).classList.add('open');
-  if (id === 'searchSheet') {
-    loadSearchIndex().then(() => renderSearch($('#searchInput').value));
-    setTimeout(() => $('#searchInput').focus(), 180);
-  }
-}
-function closeSheet(id) { document.getElementById(id).classList.remove('open'); }
-
-function showExplain(badge, title, bodyHtml) {
-  $('#explainBadge').textContent = badge;
-  $('#explainTitle').textContent = title;
-  $('#explainBody').innerHTML = bodyHtml;
-  openSheet('explainSheet');
-}
-
-const EXPLAIN_LABELS = { e: 'EXAMPLE', s: 'IN PLAIN WORDS', w: 'WHY IT MATTERS' };
-const EXPLAIN_ICONS = {
-  e: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2v.3h6v-.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z"/></svg>',
-  s: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></svg>',
-  w: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>',
-};
-
-function clearExplainPop() {
-  $$('.x-hl').forEach(n => n.classList.remove('x-hl'));
-  $$('.xpl-pop').forEach(n => n.remove());
-  const bar = $('#xbarFloat');
-  if (bar) bar.remove();
-}
-
-function openExplainPop(el, ex, mode) {
-  clearExplainPop();
-  el.classList.add('x-hl');
-  const m = (ex && ex[mode]) ? mode : (ex.e ? 'e' : (ex.s ? 's' : 'w'));
-  const text = (ex && ex[m]) || '';
-
-  const pop = document.createElement('div');
-  pop.className = 'xpl-pop';
-  pop.innerHTML = `<div class="xpl-pop-hd"><span class="xpl-kind">${EXPLAIN_LABELS[m]}</span><button class="xpl-x" aria-label="Close">×</button></div><p class="xpl-note">${esc(text)}</p><div class="xpl-lab">e360 author notes</div>`;
-  pop.querySelector('.xpl-x').addEventListener('click', (ev) => { ev.stopPropagation(); clearExplainPop(); });
-  el.parentNode.insertBefore(pop, el);
-
-  const bar = document.createElement('div');
-  bar.id = 'xbarFloat';
-  bar.className = 'xbar-float';
-  bar.innerHTML = ['e', 's', 'w'].filter(k => ex && ex[k]).map(k =>
-    `<button class="xbar-btn ${k === m ? 'active' : ''}" data-xm="${k}" aria-label="${EXPLAIN_LABELS[k]}">${EXPLAIN_ICONS[k]}</button>`
-  ).join('') + `<button class="xbar-tu" data-xm="tu"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg><span>Explain this section</span></button>`;
-  bar.querySelectorAll('[data-xm]').forEach(btn => btn.addEventListener('click', (ev) => {
-    ev.stopPropagation();
-    const xm = btn.dataset.xm;
-    if (xm === 'tu') {
-      clearExplainPop();
-      const lesson = STATE.lessonsCache[STATE.lessonId];
-      if (lesson) loadPageAudio(lesson, STATE.pageIdx, true);
-    } else {
-      openExplainPop(el, ex, xm);
-    }
-  }));
-  document.body.appendChild(bar);
-  pop.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-}
-
 function fmtTime(sec) {
-  sec = Math.max(0, Math.floor(sec || 0));
+  sec = Math.max(0, Math.round(sec || 0));
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 }
 
 function streakCount() {
   if (!Array.isArray(STATE.days) || !STATE.days.length) return 0;
   const set = new Set(STATE.days);
-  let d = new Date();
-  let n = 0;
+  let d = new Date(), n = 0;
   for (let i = 0; i < 60; i++) {
     const k = d.toISOString().slice(0, 10);
     if (set.has(k)) { n++; d.setDate(d.getDate() - 1); }
-    else if (i === 0) { d.setDate(d.getDate() - 1); }
+    else if (i === 0) d.setDate(d.getDate() - 1);
     else break;
   }
   return n;
@@ -179,66 +121,693 @@ function markStudiedToday() {
   }
 }
 
-/* ---------- Data Loading (bundled offline) ---------- */
-async function loadLesson(id) {
-  if (STATE.lessonsCache[id]) return STATE.lessonsCache[id];
-  const res = await fetch(`data/lessons/${id}.json`);
-  const data = await res.json();
+function avatarInitial() {
+  const src = (STATE.profile.name || STATE.sbUser?.email || 'E').trim();
+  return src[0].toUpperCase();
+}
+function renderAvatarInner() {
+  if (STATE.profile.photo) return `<img src="${STATE.profile.photo}" alt="Profile" />`;
+  return esc(avatarInitial());
+}
+
+/* ---------- Settings ---------- */
+function applySettings() {
+  const r = document.documentElement;
+  r.dataset.theme = STATE.set.theme || 'light';
+  r.dataset.paper = STATE.set.paper || 'default';
+  r.dataset.readerFont = STATE.set.font || 'book';
+  r.dataset.readerSize = STATE.set.size || 'md';
+  writeJSON('e360set', STATE.set);
+  $$('[data-set-theme]').forEach(b => b.classList.toggle('active', b.dataset.setTheme === STATE.set.theme));
+  $$('[data-set-paper]').forEach(b => b.classList.toggle('active', b.dataset.setPaper === STATE.set.paper));
+  $$('[data-set-size]').forEach(b => b.classList.toggle('active', b.dataset.setSize === STATE.set.size));
+  $$('[data-set-font]').forEach(b => b.classList.toggle('active', b.dataset.setFont === STATE.set.font));
+  $$('[data-set-style]').forEach(b => b.classList.toggle('active', b.dataset.setStyle === (STATE.set.style || 'tutor')));
+  $$('[data-sw]').forEach(b => b.classList.toggle('on', !!STATE.set[b.dataset.sw]));
+}
+
+function openSheet(id) {
+  document.getElementById(id).classList.add('open');
+  if (id === 'searchSheet') {
+    loadSearchIndex().then(() => renderSearch($('#searchInput').value));
+    setTimeout(() => $('#searchInput').focus(), 160);
+  }
+}
+function closeSheet(id) { document.getElementById(id).classList.remove('open'); }
+
+/* ---------- Live-First Data Loading (GitHub -> Cloudflare -> App automatically) ---------- */
+async function fetchJSONWithFallback(remoteUrl, cacheKey, localUrl) {
+  try {
+    const res = await fetch(remoteUrl, { cache: 'no-store' });
+    if (res.ok) {
+      const json = await res.json();
+      writeJSON(cacheKey, json);
+      return json;
+    }
+  } catch {}
+  const cached = readJSON(cacheKey, null);
+  if (cached) return cached;
+  const local = await fetch(localUrl);
+  return local.json();
+}
+async function refreshCourseManifest(manual = false) {
+  try {
+    const res = await fetch(`${REMOTE_ORIGIN}/lessons.js?v=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) throw new Error('offline');
+    const txt = await res.text();
+    if (!txt.includes('window.COURSE') || !txt.includes('window.LESSONS')) throw new Error('bad manifest');
+    const sandbox = {};
+    new Function('window', txt)(sandbox);
+    if (sandbox.COURSE?.units?.length && Array.isArray(sandbox.LESSONS)) {
+      const changed = JSON.stringify(sandbox.LESSONS) !== JSON.stringify(L) || JSON.stringify(sandbox.COURSE) !== JSON.stringify(C);
+      C = sandbox.COURSE;
+      L = sandbox.LESSONS;
+      U = Object.fromEntries(C.units.map(u => [u.id, u]));
+      writeJSON('e360live_course', C);
+      writeJSON('e360live_lessons', L);
+      if (changed) {
+        STATE.lessonsCache = {};
+        STATE.cards = [];
+        ensureCards().then(() => updateChrome());
+        render();
+        if (manual) toast(`Updated! ${L.length} chapters available ✓`);
+      } else if (manual) {
+        toast('Already up to date ✓');
+      }
+      return true;
+    }
+  } catch {
+    if (manual) toast('Could not check updates (offline)');
+  }
+  return false;
+}
+async function loadLesson(id, forceFresh = false) {
+  if (!forceFresh && STATE.lessonsCache[id]) return STATE.lessonsCache[id];
+  const meta = L.find(x => x.id === id);
+  const ver = encodeURIComponent(meta?.date || Date.now());
+  const data = await fetchJSONWithFallback(
+    `${REMOTE_ORIGIN}/lessons/${id}.json?v=${ver}`,
+    `e360live_lesson_${id}`,
+    `data/lessons/${id}.json`
+  );
   STATE.lessonsCache[id] = data;
   return data;
 }
 async function loadRefs() {
   if (STATE.refs) return STATE.refs;
   try {
-    const res = await fetch('data/refs.json');
-    STATE.refs = await res.json();
+    STATE.refs = await fetchJSONWithFallback(
+      `${REMOTE_ORIGIN}/refs.json?v=${L.length}`,
+      'e360live_refs',
+      'data/refs.json'
+    );
   } catch { STATE.refs = { gloss: [], cmdw: [] }; }
   return STATE.refs;
 }
 async function loadSearchIndex() {
   if (STATE.searchIndex) return STATE.searchIndex;
   try {
-    const res = await fetch('data/search.json');
-    STATE.searchIndex = await res.json();
+    STATE.searchIndex = await fetchJSONWithFallback(
+      `${REMOTE_ORIGIN}/search.json?v=${L.length}`,
+      'e360live_search',
+      'data/search.json'
+    );
   } catch { STATE.searchIndex = []; }
   return STATE.searchIndex;
 }
-
 async function ensureCards() {
   if (STATE.cards.length) return STATE.cards;
-  const cards = [];
+  const out = [];
   for (const l of L) {
     try {
       const data = await loadLesson(l.id);
       (data.blocks || []).forEach(b => {
         if (b.type === 'flash' && Array.isArray(b.items)) {
-          b.items.forEach(([q, a]) => cards.push({ q, a, ch: `Chapter ${l.topic}`, id: `${l.id}:${q}` }));
+          b.items.forEach(([q, a]) => out.push({ q, a, ch: `Chapter ${l.topic}`, id: `${l.id}:${q}` }));
         }
       });
     } catch {}
   }
-  if (!cards.length) {
+  if (!out.length) {
     const refs = await loadRefs();
-    (refs.gloss || []).slice(0, 12).forEach(g => cards.push({ q: g.t, a: g.d, ch: 'Glossary', id: `g:${g.k}` }));
+    (refs.gloss || []).slice(0, 12).forEach(g => out.push({ q: g.t, a: g.d, ch: 'Glossary', id: `g:${g.k}` }));
   }
-  STATE.cards = cards;
-  return cards;
+  STATE.cards = out;
+  return out;
 }
 
+/* Exact 1-to-1 page split from index.html (d1 -> 24 pages, d2 -> 8 pages) */
 function splitPages(lesson) {
-  const blocks = lesson.blocks || [];
   const pages = [];
-  let cur = [];
-  blocks.forEach(b => {
-    if (b.type === 'section' && cur.length) {
-      pages.push(cur);
-      cur = [b];
+  const blocks = lesson.blocks || [];
+  blocks.forEach((b, k) => {
+    const ex = EX.includes(b.type);
+    const prev = k > 0 ? blocks[k - 1].type : null;
+    const prevEx = prev && EX.includes(prev);
+    const afterSec = prev === 'section';
+    if (!pages.length || b.type === 'section' || ((ex || prevEx) && !afterSec)) pages.push([]);
+    pages[pages.length - 1].push(k);
+  });
+  return pages;
+}
+
+/* ---------- Exact Sentence Detection + Speech-Bubble Pop-Up ---------- */
+function sentenceAt(el, x, y) {
+  let node = null, off = 0;
+  if (document.caretPositionFromPoint) {
+    const cp = document.caretPositionFromPoint(x, y);
+    if (cp) { node = cp.offsetNode; off = cp.offset; }
+  } else if (document.caretRangeFromPoint) {
+    const cr = document.caretRangeFromPoint(x, y);
+    if (cr) { node = cr.startContainer; off = cr.startOffset; }
+  }
+  if (!node || !el.contains(node) || node.nodeType !== 3) {
+    const txt = (el.textContent || '').trim();
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    return { txt, range: r };
+  }
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let full = '', base = 0, n;
+  const nodes = [];
+  while ((n = w.nextNode())) {
+    if (n === node) base = full.length;
+    nodes.push([n, full.length]);
+    full += n.data;
+  }
+  const idx = base + off;
+  // Find sentence boundaries
+  let start = 0, end = full.length;
+  for (let i = idx - 1; i >= 0; i--) {
+    if (/[.!?]/.test(full[i]) && /\s/.test(full[i + 1] || '')) {
+      const before = full.slice(Math.max(0, i - 6), i + 1);
+      if (!ABBR.test(before)) { start = i + 1; break; }
+    }
+  }
+  while (start < full.length && /\s/.test(full[start])) start++;
+  for (let i = idx; i < full.length; i++) {
+    if (/[.!?]/.test(full[i]) && (i === full.length - 1 || /\s/.test(full[i + 1]))) {
+      const before = full.slice(Math.max(0, i - 6), i + 1);
+      if (!ABBR.test(before)) { end = i + 1; break; }
+    }
+  }
+  const locate = (pos) => {
+    for (let i = nodes.length - 1; i >= 0; i--) {
+      if (pos >= nodes[i][1]) return [nodes[i][0], Math.min(pos - nodes[i][1], nodes[i][0].data.length)];
+    }
+    return [nodes[0][0], 0];
+  };
+  const range = document.createRange();
+  const [sn, so] = locate(start);
+  const [en, eo] = locate(end);
+  range.setStart(sn, so);
+  range.setEnd(en, eo);
+  return { txt: full.slice(start, end).trim(), range };
+}
+
+function clearExplainPop() {
+  try { window.CSS?.highlights?.delete('sent'); } catch {}
+  $$('.para-on').forEach(x => x.classList.remove('para-on'));
+  $$('.xw, .xbar').forEach(x => x.remove());
+  document.body.classList.remove('xopen');
+  STATE.activeExplainEl = null;
+  STATE.activeExplainKey = null;
+  STATE.activeExplainRange = null;
+}
+
+function placeSpeechBubble(wrap, range, fallbackEl) {
+  const rects = range ? [...range.getClientRects()].filter(r => r.width > 2) : [];
+  const first = rects[0] || fallbackEl.getBoundingClientRect();
+  const last = rects[rects.length - 1] || first;
+  const ww = wrap.offsetWidth || 340;
+  const wh = wrap.offsetHeight || 140;
+  const headSafe = document.body.classList.contains('hide-chrome') ? 10 : 60;
+  const below = (first.top - headSafe) < wh + 14;
+  // Point arrow directly at the tapped sentence start word (like "Legislation" in screenshot!)
+  const anchorX = below
+    ? (last.left + Math.min(last.right, last.left + 120)) / 2
+    : first.left + Math.min(48, first.width / 2);
+  const left = Math.min(Math.max(12, anchorX - ww / 2), window.innerWidth - ww - 12);
+  const top = below
+    ? Math.min(window.innerHeight - wh - 90, last.bottom + 12)
+    : Math.max(headSafe, first.top - wh - 12);
+  const tx = Math.min(Math.max(24, anchorX - left), ww - 24);
+  wrap.style.left = `${Math.round(left)}px`;
+  wrap.style.top = `${Math.round(top)}px`;
+  wrap.style.setProperty('--tx', `${Math.round(tx)}px`);
+  wrap.classList.toggle('below', below);
+}
+
+const EX_KIND = { e: 'EXAMPLE', s: 'IN PLAIN WORDS', w: 'WHY IT MATTERS' };
+const EX_ICONS = {
+  e: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></svg>',
+  s: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg>',
+  w: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8" fill="currentColor"/></svg>',
+  tu: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13v-1a9 9 0 0 1 18 0v1"/><rect x="3" y="13" width="4.5" height="7" rx="1.6"/><rect x="16.5" y="13" width="4.5" height="7" rx="1.6"/></svg>',
+};
+
+function openExplainPop(el, hit, pre, mode = 'e') {
+  clearExplainPop();
+  STATE.activeExplainEl = el;
+  STATE.activeExplainKey = el.closest('[data-x]')?.dataset.x || null;
+  STATE.activeExplainRange = hit.range;
+
+  if (hit.range && window.Highlight && window.CSS?.highlights) {
+    try { CSS.highlights.set('sent', new Highlight(hit.range)); } catch { el.classList.add('para-on'); }
+  } else {
+    el.classList.add('para-on');
+  }
+
+  const m = pre[mode] ? mode : (pre.e ? 'e' : (pre.s ? 's' : 'w'));
+  const wrap = document.createElement('div');
+  wrap.className = 'xw';
+  wrap.innerHTML = `<div class="xpl"><button class="x-close" aria-label="Close">×</button><div class="kind">${EX_KIND[m]}</div><p></p><div class="lab">e360 author notes</div></div>`;
+  wrap.querySelector('p').textContent = pre[m];
+  wrap.querySelector('.x-close').onclick = (ev) => { ev.stopPropagation(); clearExplainPop(); };
+  document.body.appendChild(wrap);
+  placeSpeechBubble(wrap, hit.range, el);
+
+  const bar = document.createElement('div');
+  bar.className = 'xbar';
+  const modes = ['e', 's', 'w'].filter(k => pre[k]);
+  bar.innerHTML = modes.map(k => `<button data-xm="${k}" class="${k === m ? 'on' : ''}" aria-label="${EX_KIND[k]}">${EX_ICONS[k]}</button>`).join('')
+    + `<span class="xsep"></span><button class="xtu" data-xm="tu">${EX_ICONS.tu}<span>Explain this section</span></button>`;
+  bar.querySelectorAll('[data-xm]').forEach(btn => btn.onclick = (ev) => {
+    ev.stopPropagation();
+    const xm = btn.dataset.xm;
+    if (xm === 'tu') {
+      const key = STATE.activeExplainKey;
+      clearExplainPop();
+      explainHere(key);
     } else {
-      cur.push(b);
+      bar.querySelectorAll('[data-xm]').forEach(b => b.classList.toggle('on', b.dataset.xm === xm));
+      wrap.querySelector('.kind').textContent = EX_KIND[xm];
+      wrap.querySelector('p').textContent = pre[xm];
+      requestAnimationFrame(() => placeSpeechBubble(wrap, hit.range, el));
     }
   });
-  if (cur.length) pages.push(cur);
-  return pages.length ? pages : [blocks];
+  document.body.appendChild(bar);
+  document.body.classList.add('xopen');
+}
+
+function openTermPop(df) {
+  const def = df.dataset.d;
+  if (!def) return;
+  clearExplainPop();
+  let range = null;
+  try {
+    range = document.createRange();
+    range.selectNodeContents(df);
+    if (window.Highlight && window.CSS?.highlights) CSS.highlights.set('sent', new Highlight(range));
+  } catch {}
+  const nm = df.textContent.trim();
+  const wrap = document.createElement('div');
+  wrap.className = 'xw';
+  wrap.innerHTML = `<div class="xpl"><button class="x-close" aria-label="Close">×</button><div class="kind">Glossary</div><p class="xt">${esc(nm.charAt(0).toUpperCase() + nm.slice(1))}</p><p>${esc(def)}</p></div>`;
+  wrap.querySelector('.x-close').onclick = (ev) => { ev.stopPropagation(); clearExplainPop(); };
+  document.body.appendChild(wrap);
+  placeSpeechBubble(wrap, range, df);
+  document.body.classList.add('xopen');
+}
+
+/* ---------- Classroom Animated SVG Slide Board ---------- */
+const FC = { blue:'#2b4c9b', teal:'#1f6f64', terr:'#a24f33', gold:'#c98f00', ink:'#1e2328', mute:'#6b7177' };
+const ICO = {
+  coins:'<ellipse cx="50" cy="74" rx="30" ry="10"/><path d="M20 74V62M80 74V62"/><ellipse cx="50" cy="62" rx="30" ry="10"/><path d="M20 62V50M80 62V50"/><ellipse cx="50" cy="50" rx="30" ry="10"/><path d="M24 30h52M50 18v24"/>',
+  eyeoff:'<path d="M10 50s15-26 40-26 40 26 40 26-15 26-40 26-40-26-40-26z"/><circle cx="50" cy="50" r="11"/><path d="M18 18l64 64"/>',
+  gavel:'<rect x="34" y="14" width="40" height="22" rx="4" transform="rotate(35 54 25)"/><path d="M44 42L18 78"/><path d="M50 84h36"/>',
+  warn:'<path d="M50 10L94 88H6z" fill="currentColor" stroke="none"/><path d="M50 38v24" stroke="#fff" stroke-width="9"/><circle cx="50" cy="74" r="5" fill="#fff" stroke="none"/>',
+  target:'<circle cx="46" cy="54" r="34"/><circle cx="46" cy="54" r="20"/><circle cx="46" cy="54" r="5" fill="currentColor"/><path d="M46 54L86 14M74 14h12v12"/>',
+  ruler:'<rect x="8" y="36" width="84" height="28" rx="4"/><path d="M20 36v12M32 36v8M44 36v12M56 36v8M68 36v12M80 36v8"/>',
+  check:'<circle cx="50" cy="50" r="36"/><path d="M32 51l12 12 24-26"/>',
+  building:'<rect x="22" y="14" width="56" height="74"/><path d="M34 28h8M58 28h8M34 44h8M58 44h8M34 60h8M58 60h8M44 88V74h12v14"/>',
+  flag:'<path d="M24 90V12"/><path d="M24 16h52l-10 16 10 16H24"/>',
+  book:'<path d="M50 24c-10-8-26-8-36-4v62c10-4 26-4 36 4 10-8 26-8 36-4V20c-10-4-26-4-36 4zM50 24v62"/>',
+  receipt:'<path d="M26 10h48v80l-8-6-8 6-8-6-8 6-8-6-8 6z"/><path d="M36 30h28M36 44h28M36 58h18"/>',
+  clock:'<circle cx="50" cy="50" r="36"/><path d="M50 28v24l16 10"/>',
+};
+const wrapT = (txt, max) => {
+  const w = String(txt || '').split(' '), out = [];
+  let l = '';
+  w.forEach(x => { if ((l + ' ' + x).trim().length > max) { out.push(l); l = x; } else l = (l + ' ' + x).trim(); });
+  if (l) out.push(l);
+  return out;
+};
+function feHTML(e, child) {
+  const cls = child ? '' : 'fe';
+  const idA = child ? '' : ` data-fe="${esc(e.id)}"`;
+  const col = FC[e.color] || e.color || FC.ink;
+  switch (e.k) {
+    case 'text': {
+      const lines = e.w ? wrapT(e.txt, e.w) : [e.txt];
+      return `<text class="${cls}"${idA} x="${e.x}" y="${e.y}" text-anchor="${e.anchor || 'middle'}" font-size="${e.size || 40}" font-weight="${e.weight || 700}" font-family="${e.font === 'sans' ? 'Inter,system-ui,sans-serif' : 'Source Serif 4,Georgia,serif'}" fill="${col}">${lines.map((l, i) => `<tspan x="${e.x}" dy="${i ? 1.25 : 0}em">${esc(l)}</tspan>`).join('')}</text>`;
+    }
+    case 'box': {
+      const ic = e.icon && ICO[e.icon] ? `<g transform="translate(${e.x + 22},${e.y + 20}) scale(.6)" fill="none" stroke="${col}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" color="${col}">${ICO[e.icon]}</g>` : '';
+      const avail = e.w - (e.icon ? 118 : 36);
+      let fs = 28, tl = [e.title || ''];
+      if (tl[0].length * fs * 0.58 > avail) { fs = Math.max(22, Math.min(28, Math.floor(avail / (tl[0].length * 0.58)))); if (tl[0].length * fs * 0.58 > avail) { fs = 26; tl = wrapT(e.title, Math.floor(avail / (fs * 0.58))); } }
+      const tx = e.icon ? e.x + 96 : e.x + e.w / 2, an = e.icon ? 'start' : 'middle';
+      const sub = e.sub ? wrapT(e.sub, Math.max(12, Math.floor((e.w - 44) / 11.5))) : [];
+      const titleY = e.icon ? e.y + 60 : (sub.length ? e.y + 46 : e.y + e.h / 2 + 10 - (tl.length - 1) * fs * 0.6);
+      const subY = (e.icon ? e.y + 110 : e.y + 82) + (tl.length - 1) * fs * 1.15;
+      const sx = e.icon ? e.x + 24 : e.x + e.w / 2, san = e.icon ? 'start' : 'middle';
+      return `<g class="${cls}"${idA}><rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" rx="18" fill="${col}" fill-opacity=".09" stroke="${col}" stroke-width="2.5"/>${ic}<text x="${tx}" y="${titleY}" text-anchor="${an}" font-size="${fs}" font-weight="700" font-family="Inter,system-ui,sans-serif" fill="${col}">${tl.map((l, i) => `<tspan x="${tx}" dy="${i ? 1.15 : 0}em">${esc(l)}</tspan>`).join('')}</text>${sub.length ? `<text x="${sx}" y="${subY}" text-anchor="${san}" font-size="21" font-family="Inter,system-ui,sans-serif" fill="#3b4148">${sub.map((l, i) => `<tspan x="${sx}" dy="${i ? 1.35 : 0}em">${esc(l)}</tspan>`).join('')}</text>` : ''}</g>`;
+    }
+    case 'pill': return `<g class="${cls}"${idA}><rect x="${e.x - e.w / 2}" y="${e.y - 34}" width="${e.w}" height="68" rx="34" fill="${col}"/><text x="${e.x}" y="${e.y + 9}" text-anchor="middle" font-size="25" font-weight="700" font-family="Inter,system-ui,sans-serif" fill="#fff">${esc(e.txt)}</text></g>`;
+    case 'panel': return `<g><rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" rx="${e.h / 2}" fill="${col}"/><text x="${e.x + e.w / 2}" y="${e.y + e.h / 2 + 9}" text-anchor="middle" font-size="25" font-weight="700" font-family="Inter,system-ui,sans-serif" fill="#fff">${esc(e.txt)}</text></g>`;
+    case 'rect': return `<rect class="${cls}"${idA} x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" rx="${e.rx || 0}" fill="${col}"/>`;
+    case 'line': return `<line x1="${e.x1}" y1="${e.y1}" x2="${e.x2}" y2="${e.y2}" stroke="${col}" stroke-width="3"/>`;
+    case 'dot': return `<circle class="${cls}"${idA} cx="${e.x}" cy="${e.y}" r="${e.r}" fill="#fff" stroke="${col}" stroke-width="7"/>`;
+    case 'grad': return `<rect class="${cls}"${idA} x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" rx="${e.h / 2}" fill="url(#fg)"/>`;
+    case 'arrow': return `<path class="${cls}"${idA} d="${e.d}" fill="none" stroke="${col}" stroke-width="4" stroke-linecap="round" marker-end="url(#fa)"/>`;
+    case 'icon': return `<g class="${cls}"${idA}><g transform="translate(${e.x - e.s / 2},${e.y - e.s / 2}) scale(${e.s / 100})" fill="none" stroke="${col}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" color="${col}">${ICO[e.name] || ''}</g></g>`;
+    case 'group': return `<g class="${cls}"${idA} style="transform-origin:${e.ox}px ${e.oy}px">${(e.items || []).map(c => feHTML(c, true)).join('')}</g>`;
+    case 'check': return `<g class="${cls}"${idA}><circle cx="${e.x}" cy="${e.y}" r="26" fill="${FC.teal}" fill-opacity=".12" stroke="${FC.teal}" stroke-width="3"/><path d="M${e.x - 12} ${e.y}l9 9 16-18" fill="none" stroke="${FC.teal}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><text x="${e.x + 50}" y="${e.y + 10}" font-size="29" font-weight="600" font-family="Inter,system-ui,sans-serif" fill="${FC.ink}">${esc(e.txt)}</text></g>`;
+  }
+  return '';
+}
+function sceneSVG(sc) {
+  return `<svg viewBox="0 0 1280 720" role="img" aria-label="${esc(sc.title || '')}"><defs><linearGradient id="fg" x1="0" x2="1"><stop offset="0" stop-color="${FC.teal}"/><stop offset=".5" stop-color="${FC.gold}"/><stop offset="1" stop-color="${FC.blue}"/></linearGradient><marker id="fa" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="${FC.mute}"/></marker></defs>${(sc.els || []).map(e => feHTML(e)).join('')}</svg>`;
+}
+
+function hideBoard() {
+  AU.boardTimers.forEach(clearTimeout);
+  AU.boardTimers = [];
+  AU.boardKey = '';
+  $('#tutorBoard').classList.add('hidden');
+  document.body.classList.remove('has-board');
+}
+function showBoard(item) {
+  if (!STATE.set.slides || AU.boardHidden || !item || (item.s == null && item.pull == null)) {
+    hideBoard();
+    return;
+  }
+  const lesson = STATE.lessonsCache[STATE.lessonId];
+  const board = $('#tutorBoard');
+  const content = $('#boardContent');
+  const label = $('#boardLabel');
+
+  if (item.pull != null) {
+    const key = `p${item.pull}`;
+    if (AU.boardKey === key) return;
+    const src = document.getElementById(`b${item.pull}`);
+    if (!src) return;
+    const clone = src.cloneNode(true);
+    clone.removeAttribute('id');
+    clone.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
+    clone.querySelector('figcaption')?.remove();
+    content.innerHTML = '';
+    content.appendChild(clone);
+    label.textContent = 'From the chapter';
+    board.classList.remove('hidden');
+    document.body.classList.add('has-board');
+    AU.boardKey = key;
+    return;
+  }
+
+  const sc = lesson?.film?.[item.s];
+  if (!sc) { hideBoard(); return; }
+  const key = `s${item.s}`;
+  if (AU.boardKey !== key) {
+    AU.boardTimers.forEach(clearTimeout);
+    AU.boardTimers = [];
+    content.innerHTML = sceneSVG(sc);
+    label.textContent = `Slide · ${sc.title}`;
+    board.classList.remove('hidden');
+    document.body.classList.add('has-board');
+    AU.boardKey = key;
+  }
+  const svg = content.querySelector('svg');
+  if (!svg || !Array.isArray(sc.lines)) return;
+  sc.lines.forEach((line, i) => {
+    const t = setTimeout(() => {
+      (line.show || []).forEach(id => svg.querySelector(`[data-fe="${id}"]`)?.classList.add('in'));
+      (line.dim || []).forEach(id => svg.querySelector(`[data-fe="${id}"]`)?.classList.add('dim'));
+      (line.undim || []).forEach(id => svg.querySelector(`[data-fe="${id}"]`)?.classList.remove('dim'));
+    }, 120 + i * 520);
+    AU.boardTimers.push(t);
+  });
+}
+
+/* ---------- True Classroom Tutor Audio Engine (1-to-1 with index.html) ---------- */
+function buildTutorItems(lesson, pgIdx) {
+  const ks = STATE.pages[pgIdx] || [];
+  const items = [];
+  const readFirst = STATE.set.readfirst !== false;
+  for (const k of ks) {
+    const b = lesson.blocks[k];
+    if (!b) continue;
+    const isEx = PAUSE.includes(b.type);
+    const segs = (lesson.tutor || []).filter(x => x.k === k);
+    if (segs.length && STATE.set.style !== 'read') {
+      segs.forEach(sg => {
+        if (sg.x && readFirst) {
+          items.push({ mode: 'read', k, x: sg.x, ex: false, kind: b.type });
+        }
+        items.push({ mode: sg.x ? 'explain' : 'talk', k, x: sg.x || null, t: sg.t || '', s: sg.s, u: sg.u, pull: sg.pull ? k : null, ex: isEx, kind: b.type });
+      });
+    } else if (EX.includes(b.type)) {
+      items.push({ mode: 'ex', k, ex: isEx, kind: b.type });
+    }
+  }
+  return items;
+}
+
+function getRecTrack(lesson, pgIdx) {
+  const a = lesson?.audio;
+  if (!a) return null;
+  const v = a.voices?.[a.def] || Object.values(a.voices || {})[0];
+  if (!v) return null;
+  if (STATE.set.style === 'read') return v.pages?.[pgIdx] || null;
+  return (STATE.set.readfirst !== false ? v.tutor : v.tutor0)?.[pgIdx] || v.pages?.[pgIdx] || null;
+}
+function getRecList(lesson) {
+  const a = lesson?.audio;
+  const v = a?.voices?.[a.def] || Object.values(a?.voices || {})[0];
+  if (!v) return null;
+  if (STATE.set.style === 'read') return v.pages;
+  return STATE.set.readfirst !== false ? v.tutor : v.tutor0;
+}
+
+function highlightItem(item) {
+  try { CSS.highlights?.delete('tts'); CSS.highlights?.delete('ttsx'); } catch {}
+  $$('.tutor-hl').forEach(x => x.classList.remove('tutor-hl'));
+  if (!item) return;
+  const box = document.getElementById(`b${item.k}`);
+  if (!box) return;
+  const target = (item.x && box.querySelector(`[data-x="${item.x}"]`)) || box.querySelector('h2') || box;
+  if (target) {
+    if (window.Highlight && window.CSS?.highlights && item.x) {
+      const els = [...box.querySelectorAll(`[data-x="${item.x}"]`)];
+      if (els.length) {
+        const r = document.createRange();
+        r.setStartBefore(els[0]);
+        r.setEndAfter(els[els.length - 1]);
+        try { CSS.highlights.set(item.mode === 'explain' ? 'ttsx' : 'tts', new Highlight(r)); } catch { target.classList.add('tutor-hl'); }
+      }
+    } else {
+      target.classList.add('tutor-hl');
+    }
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+}
+
+function setPlayerExpanded(on) {
+  AU.exp = !!on && AU.on;
+  document.body.classList.toggle('pexp', AU.exp);
+  clearTimeout(AU.expT);
+  if (AU.exp && AU.state === 'playing') armAutoCollapse();
+}
+function armAutoCollapse() {
+  clearTimeout(AU.expT);
+  AU.expT = setTimeout(() => {
+    if (AU.exp && AU.state === 'playing') setPlayerExpanded(false);
+  }, 8000);
+}
+
+function playFeedback(kind) {
+  const src = `${REMOTE_ORIGIN}/audio/fb/h/${kind}.mp3`;
+  const fb = new Audio(src);
+  fb.playbackRate = STATE.set.rate || 1;
+  fb.play().catch(() => {});
+}
+
+function stopTutor() {
+  AU.run++;
+  cancelAnimationFrame(AU.raf);
+  audioEl.pause();
+  AU.on = false;
+  AU.state = 'idle';
+  AU.exp = false;
+  clearTimeout(AU.expT);
+  highlightItem(null);
+  hideBoard();
+  document.body.classList.remove('playing', 'pexp');
+  updateOrbUI();
+}
+
+function pauseTutor() {
+  AU.run++;
+  cancelAnimationFrame(AU.raf);
+  audioEl.pause();
+  AU.state = 'paused';
+  updateOrbUI();
+}
+
+function startTutorCueTick(run) {
+  cancelAnimationFrame(AU.raf);
+  const tick = () => {
+    if (run !== AU.run || AU.state !== 'playing') return;
+    const t = audioEl.currentTime;
+    const cues = AU.ctx?.c || [];
+    let ci = 0;
+    for (let i = 0; i < cues.length; i++) {
+      if (cues[i] <= t + 0.08) ci = i;
+      else break;
+    }
+    if (ci !== AU.lastCue) {
+      AU.lastCue = ci;
+      AU.idx = ci;
+      const item = AU.items[ci];
+      if (item) {
+        highlightItem(item);
+        if (STATE.set.style !== 'read') showBoard(item);
+      }
+      updateOrbUI();
+    }
+    updateAudioTimes();
+    if (!audioEl.paused) AU.raf = requestAnimationFrame(tick);
+  };
+  AU.raf = requestAnimationFrame(tick);
+}
+
+async function playPage(pgIdx, startIdx = 0, autoExpand = false) {
+  const lesson = STATE.lessonsCache[STATE.lessonId];
+  if (!lesson) return;
+  if (pgIdx !== STATE.pageIdx) {
+    STATE.pageIdx = pgIdx;
+    STATE.pos[lesson.id] = { p: pgIdx, n: STATE.pages.length, t: Date.now() };
+    writeJSON('e360pos', STATE.pos);
+    render();
+  }
+  const track = getRecTrack(lesson, pgIdx);
+  if (!track || !track.f) {
+    toast('No audio track for this page');
+    return;
+  }
+  const run = ++AU.run;
+  AU.on = true;
+  AU.page = pgIdx;
+  AU.idx = startIdx;
+  AU.lastCue = -1;
+  AU.boardHidden = false;
+  AU.ctx = track;
+  AU.items = buildTutorItems(lesson, pgIdx);
+  AU.state = 'playing';
+  document.body.classList.add('playing');
+  // Collapse cleanly into center Tutor Orb right away (just like user asked!)
+  setPlayerExpanded(autoExpand);
+
+  const url = `${REMOTE_ORIGIN}/${track.f}`;
+  const startAt = (track.c && track.c[startIdx]) || 0;
+  const go = () => {
+    if (run !== AU.run) return;
+    try { audioEl.currentTime = startAt; } catch {}
+    audioEl.playbackRate = STATE.set.rate || 1;
+    audioEl.play().then(() => {
+      updateOrbUI();
+      startTutorCueTick(run);
+    }).catch(() => {
+      AU.state = 'paused';
+      toast('Audio needs internet connection');
+      updateOrbUI();
+    });
+  };
+  if (audioEl.src !== url) {
+    audioEl.src = url;
+    audioEl.onloadedmetadata = go;
+    audioEl.load();
+  } else if (audioEl.readyState >= 1) {
+    go();
+  } else {
+    audioEl.onloadedmetadata = go;
+  }
+  audioEl.onended = () => {
+    if (run !== AU.run) return;
+    const hasEx = (STATE.pages[pgIdx] || []).some(k => PAUSE.includes(lesson.blocks[k]?.type));
+    if (hasEx && STATE.set.pauseEx) {
+      AU.state = 'turn';
+      highlightItem(null);
+      updateOrbUI();
+      return;
+    }
+    if (pgIdx < STATE.pages.length - 1) playPage(pgIdx + 1, 0, false);
+    else stopTutor();
+  };
+}
+
+function explainHere(key) {
+  const lesson = STATE.lessonsCache[STATE.lessonId];
+  if (!lesson) return;
+  if (STATE.set.style === 'read') { STATE.set.style = 'tutor'; applySettings(); }
+  if (!STATE.set.slides) { STATE.set.slides = true; applySettings(); }
+  const items = buildTutorItems(lesson, STATE.pageIdx);
+  let idx = items.findIndex(it => it.mode === 'explain' && it.x === key);
+  if (idx < 0 && key) idx = items.findIndex(it => it.x === key);
+  if (idx < 0) idx = 0;
+  playPage(STATE.pageIdx, idx, false);
+}
+
+function updateAudioTimes() {
+  const lesson = STATE.lessonsCache[STATE.lessonId];
+  const list = lesson && getRecList(lesson);
+  if (list && list.every(x => x && x.d)) {
+    const tot = list.reduce((a, x) => a + x.d, 0);
+    const done = list.slice(0, AU.page).reduce((a, x) => a + x.d, 0) + Math.min(audioEl.currentTime || 0, list[AU.page]?.d || 0);
+    const frac = Math.min(1, done / Math.max(1, tot));
+    const rem = `-${fmtTime((tot - done) / (STATE.set.rate || 1))}`;
+    $('#seekFill').style.width = `${(frac * 100).toFixed(2)}%`;
+    $('#auElapsed').textContent = fmtTime(done);
+    $('#auRemain').textContent = rem;
+    $('#orbBar').style.strokeDashoffset = (100 - frac * 100).toFixed(2);
+    $('#orbRemain').textContent = AU.on ? rem : 'Tutor';
+  }
+}
+
+function updateOrbUI() {
+  const orb = $('#tutorOrb');
+  const ico = $('#orbIcon');
+  const playing = AU.on && AU.state === 'playing';
+  if (playing) {
+    ico.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>';
+  } else if (AU.on) {
+    ico.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+  } else {
+    ico.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><rect x="17" y="14" width="4" height="7" rx="1.5"/></svg>';
+  }
+  orb.classList.toggle('pulse', AU.on && AU.state === 'turn');
+  $('#auPlayIcon').innerHTML = playing ? '<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>' : '<path d="M8 5v14l11-7z"/>';
+  $('#speedBtn').textContent = `${STATE.set.rate || 1}×`;
+  $('#auSlidesBtn').classList.toggle('on', !!STATE.set.slides);
+  $('#auPauseExBtn').classList.toggle('on', !!STATE.set.pauseEx);
+
+  const curItem = AU.items[AU.idx];
+  const lesson = STATE.lessonsCache[STATE.lessonId];
+  const prefix = curItem?.mode === 'read' ? 'Reading · ' : curItem?.mode === 'explain' ? 'Explaining · ' : '';
+  $('#auTitle').textContent = lesson ? `${prefix}${lesson.topic} ${lesson.topicTitle}` : 'Tutor';
+  $('#auPage').textContent = `${AU.page + 1}/${STATE.pages.length || 1}`;
+  const turnText = AU.state === 'turn' ? 'Your turn — try the exercise, then tap ▶ to continue.' : '';
+  $('#auTurn').textContent = turnText;
+  $('#auTurn').classList.toggle('hidden', !turnText);
+  const tip = $('#orbTip');
+  if (AU.on && AU.state === 'turn' && !AU.exp) {
+    tip.textContent = 'Your turn · tap when done ▶';
+    tip.classList.remove('hidden');
+  } else {
+    tip.classList.add('hidden');
+  }
+  updateAudioTimes();
 }
 
 /* ---------- Supabase Auth & Sync ---------- */
@@ -254,44 +823,35 @@ function mergeBundles(a, b) {
   o.e360pos = { ...pa };
   Object.keys(pb).forEach(k => { if (!pa[k] || (pb[k].t || 0) > (pa[k].t || 0)) o.e360pos[k] = pb[k]; });
   if (a.e360days || b.e360days) o.e360days = [...new Set([...(Array.isArray(a.e360days) ? a.e360days : []), ...(Array.isArray(b.e360days) ? b.e360days : [])])];
-  if (a.e360rev || b.e360rev) o.e360rev = { ...(b.e360rev || {}), ...(a.e360rev || {}) };
-  if (a.e360case || b.e360case) {
-    const A = a.e360case || {}, B = b.e360case || {}, m = {};
-    new Set([...Object.keys(A), ...Object.keys(B)]).forEach(c => {
-      m[c] = { ...(A[c] || {}) };
-      Object.entries(B[c] || {}).forEach(([q, v]) => {
-        const x = m[c][q];
-        if (!x || (v && (v.t || 0) > (x.t || 0))) m[c][q] = v;
-      });
-    });
-    o.e360case = m;
-  }
+  if (a.e360profile || b.e360profile) o.e360profile = { ...(b.e360profile || {}), ...(a.e360profile || {}) };
+  o.e360case = { ...(b.e360case || {}), ...(a.e360case || {}) };
   o.e360set = a.e360set || b.e360set;
   return o;
 }
 async function pushProgress(force) {
   if (!STATE.sbc || !STATE.sbUser) return;
-  const data = localBundle();
-  const j = JSON.stringify(data);
+  const data = localBundle(), j = JSON.stringify(data);
   if (!force && j === STATE.lastSent) return;
-  const { error } = await STATE.sbc.from('progress').upsert({
-    user_id: STATE.sbUser.id, data, updated_at: new Date().toISOString()
-  });
+  const { error } = await STATE.sbc.from('progress').upsert({ user_id: STATE.sbUser.id, data, updated_at: new Date().toISOString() });
   if (!error) STATE.lastSent = j;
 }
 async function pullProgress() {
   if (!STATE.sbc || !STATE.sbUser) return;
   const { data: row } = await STATE.sbc.from('progress').select('data').eq('user_id', STATE.sbUser.id).maybeSingle();
-  const local = localBundle();
-  const merged = row && row.data ? mergeBundles(local, row.data) : local;
+  const merged = row?.data ? mergeBundles(localBundle(), row.data) : localBundle();
   Object.entries(merged).forEach(([k, v]) => writeJSON(k, v));
   STATE.done = merged.e360done || {};
   STATE.pos = merged.e360pos || {};
-  STATE.rev = merged.e360rev || {};
   STATE.days = merged.e360days || [];
   STATE.cs = merged.e360case || {};
+  if (merged.e360profile) STATE.profile = Object.assign(STATE.profile, merged.e360profile);
   await pushProgress(true);
+  updateChrome();
   render();
+}
+function showAuthGateIfNeeded() {
+  const show = !STATE.sbUser && !STATE.guestSkipped;
+  $('#authGate').classList.toggle('hidden', !show);
 }
 function initSupabase() {
   const sc = document.createElement('script');
@@ -303,12 +863,19 @@ function initSupabase() {
       });
       STATE.sbc.auth.onAuthStateChange((ev, ses) => {
         STATE.sbUser = ses?.user || null;
-        if (STATE.sbUser && ev === 'SIGNED_IN') pullProgress();
+        if (STATE.sbUser) {
+          if (ses.user.user_metadata?.full_name && !STATE.profile.name) {
+            STATE.profile.name = ses.user.user_metadata.full_name;
+            writeJSON('e360profile', STATE.profile);
+          }
+          showAuthGateIfNeeded();
+          if (ev === 'SIGNED_IN') pullProgress();
+        }
         updateChrome();
-        if (STATE.screen === 'profile') render();
       });
       const { data } = await STATE.sbc.auth.getSession();
       STATE.sbUser = data?.session?.user || null;
+      showAuthGateIfNeeded();
       if (STATE.sbUser) pullProgress();
       updateChrome();
     } catch {}
@@ -316,158 +883,40 @@ function initSupabase() {
   document.head.appendChild(sc);
 }
 
-/* ---------- Audio Tutor ---------- */
-function getPageAudioSrc(lesson, pgIdx) {
-  const def = lesson.audio?.def;
-  const voice = def && lesson.audio?.voices?.[def];
-  const pg = voice?.pages?.[pgIdx];
-  if (!pg || !pg.f) return null;
-  return `${REMOTE_ORIGIN}/${pg.f}`;
-}
-function loadPageAudio(lesson, pgIdx, autoPlay) {
-  const src = getPageAudioSrc(lesson, pgIdx);
-  if (!src) {
-    audioEl.pause();
-    STATE.audioPlaying = false;
-    STATE.audioSrc = '';
-    STATE.audioTime = 0;
-    STATE.audioDur = 0;
-    updateAudioUI();
-    return;
-  }
-  if (STATE.audioSrc !== src) {
-    STATE.audioSrc = src;
-    audioEl.src = src;
-    audioEl.playbackRate = STATE.audioSpeed;
-    STATE.audioTime = 0;
-    STATE.audioDur = 0;
-  }
-  if (autoPlay) {
-    audioEl.play().then(() => { STATE.audioPlaying = true; updateAudioUI(); })
-      .catch(() => { STATE.audioPlaying = false; toast('Audio needs internet connection'); updateAudioUI(); });
-  }
-  updateAudioUI();
-}
-function toggleAudio() {
-  if (!STATE.audioSrc) {
-    const lesson = STATE.lessonsCache[STATE.lessonId];
-    if (lesson) loadPageAudio(lesson, STATE.pageIdx, true);
-    return;
-  }
-  if (audioEl.paused) {
-    audioEl.play().then(() => { STATE.audioPlaying = true; updateAudioUI(); })
-      .catch(() => toast('Could not play audio right now'));
-  } else {
-    audioEl.pause();
-    STATE.audioPlaying = false;
-    updateAudioUI();
-  }
-}
-function updateAudioUI() {
-  $('#audioIcon').innerHTML = STATE.audioPlaying
-    ? '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>'
-    : '<path d="M8 5v14l11-7z"/>';
-  $('#audioTime').textContent = `${fmtTime(STATE.audioTime)} / ${fmtTime(STATE.audioDur)}`;
-  const pct = STATE.audioDur ? Math.min(100, (STATE.audioTime / STATE.audioDur) * 100) : 0;
-  $('#seekFill').style.width = `${pct}%`;
-  $('#speedBtn').textContent = `${STATE.audioSpeed}×`;
-  const showPlayer = (STATE.screen === 'reader' && !!STATE.audioSrc) || STATE.audioPlaying;
-  $('#miniPlayer').classList.toggle('hidden', !showPlayer);
-}
-function clearTutorCard() {
-  $$('.tutor-hl').forEach(el => el.classList.remove('tutor-hl'));
-  const card = $('#tutorSlideCard');
-  if (card) card.remove();
-}
-function syncTutorCue() {
-  if (STATE.screen !== 'reader' || !STATE.audioPlaying) return;
-  const lesson = STATE.lessonsCache[STATE.lessonId];
-  const def = lesson?.audio?.def;
-  const pg = def && lesson?.audio?.voices?.[def]?.pages?.[STATE.pageIdx];
-  const cues = pg?.c;
-  const tutorArr = lesson?.tutor;
-  if (!Array.isArray(cues) || !Array.isArray(tutorArr) || !cues.length) return;
-  let ci = 0;
-  for (let i = 0; i < cues.length; i++) {
-    if (STATE.audioTime >= cues[i]) ci = i;
-    else break;
-  }
-  const cue = tutorArr[ci] || tutorArr[0];
-  if (!cue) return;
-  // Highlight linked paragraph in green if present
-  $$('.tutor-hl').forEach(el => el.classList.remove('tutor-hl'));
-  if (cue.x) {
-    const target = $(`[data-x="${cue.x}"]`);
-    if (target) target.classList.add('tutor-hl');
-  }
-  // Show/update sticky tutor caption/slide card at top of reader
-  const body = $('.reader-body');
-  if (body && cue.t) {
-    let card = $('#tutorSlideCard');
-    if (!card) {
-      card = document.createElement('div');
-      card.id = 'tutorSlideCard';
-      card.className = 'tutor-slide-card';
-      body.prepend(card);
-    }
-    card.innerHTML = `<div class="tutor-slide-hd"><span class="tutor-slide-badge">Tutor · ${ci + 1}/${cues.length}</span><button class="xpl-x" id="closeTutorCard" aria-label="Close">×</button></div><p class="tutor-slide-text">${esc(cue.t)}</p>`;
-    const cb = card.querySelector('#closeTutorCard');
-    if (cb) cb.onclick = () => { audioEl.pause(); STATE.audioPlaying = false; clearTutorCard(); updateAudioUI(); };
-  }
-}
-
-audioEl.addEventListener('timeupdate', () => {
-  STATE.audioTime = audioEl.currentTime;
-  STATE.audioDur = audioEl.duration || 0;
-  updateAudioUI();
-  syncTutorCue();
-});
-audioEl.addEventListener('loadedmetadata', () => {
-  STATE.audioDur = audioEl.duration || 0;
-  updateAudioUI();
-});
-audioEl.addEventListener('ended', () => {
-  STATE.audioPlaying = false;
-  clearTutorCard();
-  updateAudioUI();
-});
-
 /* ---------- Chrome ---------- */
 function updateChrome() {
   const isReader = STATE.screen === 'reader';
   const curLesson = STATE.lessonsCache[STATE.lessonId];
+  document.body.classList.toggle('in-reader', isReader);
+  if (!isReader) {
+    document.body.classList.remove('hide-chrome');
+    hideBoard();
+  }
+  $('#pgDock').classList.toggle('hidden', !isReader);
   $('#backBtn').classList.toggle('hidden', !isReader);
   $('#brandBtn').classList.toggle('hidden', isReader);
+  $('#headerAvatarBtn').classList.toggle('hidden', isReader);
+  $('#headerAvatarBtn').innerHTML = renderAvatarInner();
+
   if (isReader && curLesson) {
     $('#headerTitle').textContent = `${curLesson.topic} ${curLesson.topicTitle}`;
     $('#headerSub').textContent = `${U[curLesson.unit]?.code || 'DI1'} · Page ${STATE.pageIdx + 1} of ${STATE.pages.length || 1}`;
     $('#readingBar').style.width = `${Math.round(((STATE.pageIdx + 1) / Math.max(1, STATE.pages.length)) * 100)}%`;
+    $('#pgLabel').textContent = `${STATE.pageIdx + 1}/${STATE.pages.length || 1}`;
+    $('#prevPgBtn').disabled = STATE.pageIdx === 0;
+    $('#nextPgBtn').textContent = STATE.pageIdx >= STATE.pages.length - 1 ? '✓' : '›';
   } else {
     $('#headerTitle').textContent = 'Exxplainer 360';
-    $('#headerSub').textContent = STATE.sbUser ? `Synced · ${STATE.sbUser.email}` : 'Saved on this device';
+    $('#headerSub').textContent = 'Health and safety, explained';
     $('#readingBar').style.width = '0%';
   }
 
-  $('#readerPager').classList.toggle('hidden', !isReader);
-  if (isReader) {
-    $('#pgLabel').textContent = `Page ${STATE.pageIdx + 1} of ${STATE.pages.length || 1}`;
-    $('#prevPgBtn').disabled = STATE.pageIdx === 0;
-    $('#prevPgBtn').style.opacity = STATE.pageIdx === 0 ? '0.4' : '1';
-    const isLast = STATE.pageIdx >= STATE.pages.length - 1;
-    $('#nextPgBtn').textContent = isLast ? (STATE.done[STATE.lessonId] ? 'Done ✓' : 'Finish ✓') : 'Next →';
-  }
-
-  $$('.nav-tab').forEach(t => {
-    const active = t.dataset.tab === (isReader ? 'library' : STATE.screen);
-    t.classList.toggle('active', active);
-  });
-
+  $$('.nav-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === STATE.screen));
   const due = STATE.cards.length ? Math.max(0, STATE.cards.length - STATE.cardIdx) : 0;
   const badge = $('#reviewBadge');
   badge.classList.toggle('hidden', due === 0);
   badge.textContent = due;
-
-  updateAudioUI();
+  updateOrbUI();
 }
 
 /* ---------- Screen Renderers ---------- */
@@ -477,16 +926,17 @@ function renderHome() {
   const resumeLesson = L.find(l => !STATE.done[l.id] && STATE.pos[l.id]?.p > 0) || L.find(l => !STATE.done[l.id]) || L[0];
   const resumePos = resumeLesson ? (STATE.pos[resumeLesson.id]?.p || 0) : 0;
   const streak = streakCount();
+  const firstName = (STATE.profile.name || '').trim().split(' ')[0];
 
   return `<div class="stack">
     <section class="hero-card">
       <div class="hero-top">
-        <span><i class="dot-ok"></i>${STATE.sbUser ? 'Supabase synced' : 'Offline ready'}</span>
-        <span>${streak ? `${streak}-day streak` : `${L.length} live chapters`}</span>
+        <span>${firstName ? `Welcome back, ${esc(firstName)}` : 'Continue learning'}</span>
+        <span>${streak ? `${streak}-day streak` : `${L.length} chapters live`}</span>
       </div>
       <div>
-        <div class="hero-kicker">Continue learning</div>
-        <h2 class="hero-title">${esc(U[resumeLesson.unit]?.code || 'DI1')} · ${esc(resumeLesson.topic)} ${esc(resumeLesson.topicTitle)}</h2>
+        <div class="hero-kicker">${esc(U[resumeLesson.unit]?.code || 'DI1')} · Chapter ${esc(resumeLesson.topic)}</div>
+        <h2 class="hero-title">${esc(resumeLesson.topicTitle)}</h2>
         <p class="hero-sub">${esc(resumeLesson.dek || resumeLesson.title)}</p>
       </div>
       <div>
@@ -494,13 +944,13 @@ function renderHome() {
           <span>NEBOSH Diploma · ${doneCount}/${L.length} completed</span>
           <span>${pct}%</span>
         </div>
-        <div class="hero-bar"><div style="width:${Math.max(pct, doneCount ? 10 : 6)}%"></div></div>
+        <div class="hero-bar"><div style="width:${Math.max(pct, 6)}%"></div></div>
       </div>
       <div class="hero-btns">
         <button class="btn-white" data-open-lesson="${resumeLesson.id}" data-open-page="${resumePos}">Resume chapter</button>
         <button class="btn-glass" data-listen-lesson="${resumeLesson.id}" data-open-page="${resumePos}">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-          Listen
+          Tutor
         </button>
       </div>
     </section>
@@ -512,7 +962,7 @@ function renderHome() {
       </button>
       <button class="stat-tile" data-goto="library">
         <div class="stat-num" style="color:var(--ok)">${L.length}</div>
-        <div class="stat-lbl">Offline ready</div>
+        <div class="stat-lbl">Chapters live</div>
       </button>
       <button class="stat-tile" data-goto="exam">
         <div class="stat-num">${L.filter(l => l.hasCase || l.case).length || 2}</div>
@@ -532,7 +982,7 @@ function renderHome() {
           <div class="course-body">
             <p class="course-title">${esc(c.title)}</p>
             <p class="course-desc">${esc(c.desc)}</p>
-            <span class="pill ${c.live ? 'live' : ''}">${c.live ? `${L.length} chapters out now · offline ready` : 'Coming soon'}</span>
+            <span class="pill ${c.live ? 'live' : ''}">${c.live ? `${L.length} chapters out now` : 'Coming soon'}</span>
           </div>
         </button>
       `).join('')}
@@ -550,17 +1000,14 @@ function renderLibrary() {
       <div class="reader-kicker">NEBOSH International Diploma</div>
       <h2 class="serif" style="margin:3px 0 0;font-size:22px">Study books</h2>
     </div>
-
     <div class="seg">
       ${C.units.map(u => `<button class="${u.id === unit.id ? 'active' : ''}" data-unit="${u.id}">${esc(u.code)}</button>`).join('')}
     </div>
-
     <div class="aside-box">
       <div class="aside-lbl">${esc(unit.code)}</div>
       <div class="serif" style="font-size:15px;font-weight:700;margin-bottom:3px">${esc(unit.title)}</div>
       <div style="font-size:12px;color:var(--mute)">${esc(unit.blurb)}</div>
     </div>
-
     <div class="stack" style="gap:9px">
       ${allTopics.map(t => {
         const l = byTopic[t.n];
@@ -570,7 +1017,7 @@ function renderLibrary() {
           return `<div class="ch-card">
             <button class="ch-btn" data-open-lesson="${l.id}" data-open-page="${pInfo?.p || 0}">
               <div><span class="ch-code">${esc(t.n)}</span><span class="ch-title">${esc(t.t)}</span></div>
-              <div class="ch-meta">${l.mins} min read · Audio tutor · ${isDone ? 'Completed' : 'Offline ready'}</div>
+              <div class="ch-meta">${l.mins} min read · Classroom tutor &amp; slides</div>
             </button>
             <span class="pill ${isDone ? 'ok' : 'live'}">${isDone ? 'Done ✓' : 'Open'}</span>
           </div>`;
@@ -587,131 +1034,113 @@ function renderLibrary() {
   </div>`;
 }
 
-function renderBlock(b, bIdx, lesson) {
+function renderBlock(b, k, lesson) {
   if (b.type === 'section') {
     return `<div class="reader-head">
-      <div class="reader-kicker">${esc(lesson.topic)} · Section ${STATE.pageIdx + 1} of ${STATE.pages.length}</div>
+      <div class="reader-kicker">${esc(lesson.topic)} · Page ${STATE.pageIdx + 1} of ${STATE.pages.length}</div>
       <h2>${esc(b.h)}</h2>
-      <p class="reader-hint">Tap dotted terms for definitions or paragraphs for tutor notes.</p>
+      <p class="reader-hint"><i>?</i>Stuck on a sentence? Tap it for a speech-bubble example and worked notes.</p>
     </div>`;
   }
   if (b.type === 'text') return b.html || '';
-  if (b.type === 'aside') {
-    return `<div class="aside-box"><div class="aside-lbl">${esc(b.label || 'Note')}</div>${b.html || ''}</div>`;
-  }
-  if (b.type === 'steps' && Array.isArray(b.items)) {
-    return `<div class="step-list">${b.items.map((it, i) => `
-      <div class="step-item"><span class="step-n">${i + 1}</span><div><b>${esc(it.h)}</b><div style="color:var(--mute);margin-top:2px">${esc(it.p)}</div></div></div>
-    `).join('')}</div>`;
-  }
-  if (b.type === 'table') {
-    return `<div class="tbl-wrap"><table>
-      ${b.head ? `<thead><tr>${b.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>` : ''}
-      <tbody>${(b.rows || []).map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody>
-    </table></div>`;
-  }
-  if (b.type === 'tabs' && Array.isArray(b.items)) {
-    const key = `${lesson.id}:${STATE.pageIdx}:${bIdx}`;
-    const active = STATE.tabsActive[key] || 0;
-    const item = b.items[active] || b.items[0];
-    return `<div class="ex-card">
-      ${b.h ? `<div class="ex-kicker">${esc(b.h)}</div>` : ''}
-      <div class="tab-strip">${b.items.map((it, i) => `<button class="tab-chip ${i === active ? 'active' : ''}" data-btab="${key}:${i}">${esc(it.label)}</button>`).join('')}</div>
-      <div style="font-size:13.5px;line-height:1.55">${item.html || ''}</div>
-    </div>`;
+  if (b.type === 'aside') return `<div class="aside-box"><div class="aside-lbl">${esc(b.label || 'Note')}</div>${b.html || ''}</div>`;
+  if (b.type === 'case') return `<div class="aside-box"><div class="aside-lbl">${esc(b.label || 'Case')}</div>${b.html || ''}</div>`;
+  if (b.type === 'figure') return `<figure class="fig-box">${b.svg || ''}${b.cap ? `<figcaption>${esc(b.cap)}</figcaption>` : ''}</figure>`;
+  if (b.type === 'stats') return `<div class="stat-row">${(b.items || []).map(i => `<div class="stat-tile"><div class="stat-num" style="color:var(--acc)">${esc(i[0])}</div><div class="stat-lbl">${esc(i[1])}</div></div>`).join('')}</div>`;
+  if (b.type === 'steps') return `<div class="step-list">${(b.items || []).map((it, i) => `<div class="step-item"><span class="step-n">${i + 1}</span><div><b>${esc(it.h)}</b><div style="color:var(--mute);margin-top:2px">${esc(it.p)}</div></div></div>`).join('')}</div>`;
+  if (b.type === 'table') return `<div class="tbl-wrap"><table>${b.head ? `<thead><tr>${b.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>` : ''}<tbody>${(b.rows || []).map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  if (b.type === 'tabs') {
+    const key = `${lesson.id}:${k}`, act = STATE.tabsActive[key] || 0, item = b.items[act] || b.items[0];
+    return `<div class="ex-card">${b.h ? `<div class="ex-kicker">${esc(b.h)}</div>` : ''}<div class="tab-strip">${b.items.map((it, i) => `<button class="tab-chip ${i === act ? 'active' : ''}" data-btab="${key}:${i}">${esc(it.label)}</button>`).join('')}</div><div style="font-size:13.5px;line-height:1.55">${item?.html || ''}</div></div>`;
   }
   if (b.type === 'think') {
-    const key = `${lesson.id}:${STATE.pageIdx}:${bIdx}`;
-    const open = !!STATE.thinkOpen[key];
-    return `<div class="ex-card">
-      <div class="ex-kicker">Pause &amp; think</div>
-      <div style="font-size:14px;font-weight:700">${esc(b.h || '')}</div>
-      <div style="font-size:13px;color:var(--mute)">${esc(b.q || '')}</div>
-      <button class="btn-secondary" data-think="${key}">${open ? 'Hide model points' : 'Show model points'}</button>
-      ${open ? `<div class="ex-fb">${b.model || ''}</div>` : ''}
-    </div>`;
+    const key = `${lesson.id}:${k}`, open = !!STATE.thinkOpen[key];
+    return `<div class="ex-card"><div class="ex-kicker">Pause &amp; think</div><div style="font-size:14px;font-weight:700">${esc(b.h || '')}</div><div style="font-size:13px;color:var(--mute)">${esc(b.q || '')}</div><button class="btn-secondary" data-think="${key}">${open ? 'Hide model points' : 'Show model points'}</button>${open ? `<div class="ex-fb">${b.model || ''}</div>` : ''}</div>`;
   }
-  if (b.type === 'quiz' && Array.isArray(b.qs)) {
-    return b.qs.map((q, qi) => {
-      const key = `${lesson.id}:${STATE.pageIdx}:${bIdx}:${qi}`;
-      const pick = STATE.quizAnswers[key];
-      const okIdx = q.a;
-      return `<div class="ex-card">
-        <div class="ex-kicker">${esc(b.h || 'Quick check')}</div>
-        <div style="font-size:13.5px;font-weight:700">${esc(q.q)}</div>
-        <div class="stack" style="gap:7px">
-          ${(q.o || []).map((opt, oi) => {
-            const cls = pick == null ? '' : (oi === okIdx ? 'ok' : (oi === pick ? 'bad' : ''));
-            return `<button class="ex-opt ${cls}" data-quiz="${key}:${oi}">${esc(opt)}</button>`;
-          }).join('')}
-        </div>
-        ${pick != null && q.e ? `<div class="ex-fb ${pick === okIdx ? 'ok' : 'bad'}">${esc(q.e)}</div>` : ''}
-      </div>`;
+  if (b.type === 'quiz') {
+    return (b.qs || []).map((q, qi) => {
+      const key = `${lesson.id}:${k}:${qi}`, pick = STATE.quizAnswers[key], okIdx = q.a;
+      return `<div class="ex-card"><div class="ex-kicker">${esc(b.h || 'Quick check')}</div><div style="font-size:13.5px;font-weight:700">${esc(q.q)}</div><div class="stack" style="gap:7px">${(q.o || []).map((opt, oi) => `<button class="ex-opt ${pick == null ? '' : (oi === okIdx ? 'ok' : (oi === pick ? 'bad' : ''))}" data-quiz="${key}:${oi}">${esc(opt)}</button>`).join('')}</div>${pick != null && q.e ? `<div class="ex-fb ${pick === okIdx ? 'ok' : 'bad'}">${esc(q.e)}</div>` : ''}</div>`;
     }).join('');
   }
-  if (b.type === 'summary') {
-    return `<div class="summary-box">${b.html || ''}</div>`;
+  if (b.type === 'dnd' || b.type === 'sort') {
+    const items = b.items || [];
+    const cats = b.cats || b.bins || ['Option A', 'Option B'];
+    const placed = STATE.dndPlaced[`${lesson.id}:${k}`] || {};
+    const unplaced = items.map((it, idx) => ({ it, idx })).filter(x => placed[x.idx] == null);
+    return `<div class="ex-card"><div class="ex-kicker">${esc(b.h || 'Sort exercise')}</div><div style="font-size:12.5px;color:var(--mute)">${b.intro || 'Tap an item, then tap the matching bucket.'}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">${unplaced.map(x => `<button class="sort-chip ${STATE.dndPick === `${k}:${x.idx}` ? 'sel' : ''}" data-dpick="${k}:${x.idx}">${esc(x.it.t || x.it[0] || x.it)}</button>`).join('') || '<span class="pill ok">All placed!</span>'}</div>
+      <div class="sort-bins">${cats.slice(0, 2).map((c, ci) => `<div class="sort-bin ${STATE.dndPick ? 'ready' : ''}" data-dbin="${k}:${ci}"><b style="font-size:11.5px;color:var(--acc)">${esc(c.l || c)}</b>${items.map((it, idx) => placed[idx] === ci ? `<span class="sort-chip">${esc(it.t || it[0] || it)}</span>` : '').join('')}</div>`).join('')}</div></div>`;
   }
-  if (b.type === 'terms' && Array.isArray(b.items)) {
-    return `<div class="ex-card"><div class="ex-kicker">Key terms</div>
-      ${b.items.map(([t, d]) => `<div class="term-row"><b>${esc(t)}</b><span>${esc(d)}</span></div>`).join('')}
-    </div>`;
-  }
-  if (b.type === 'flash' && Array.isArray(b.items)) {
-    return `<div class="ex-card">
-      <div class="ex-kicker">${esc(b.h || 'Recall cards')}</div>
-      <div style="font-size:13px;color:var(--mute)">${b.items.length} flashcards from this chapter are ready in your Review tab.</div>
-      <button class="btn-secondary" data-goto="review">Open Spaced Review</button>
-    </div>`;
-  }
+  if (b.type === 'summary') return `<div class="summary-box">${b.html || ''}</div>`;
+  if (b.type === 'terms') return `<div class="ex-card"><div class="ex-kicker">Key terms</div>${(b.items || []).map(([t, d]) => `<div class="term-row"><b>${esc(t)}</b><span>${esc(d)}</span></div>`).join('')}</div>`;
+  if (b.type === 'flash') return `<div class="ex-card"><div class="ex-kicker">${esc(b.h || 'Recall cards')}</div><div style="font-size:13px;color:var(--mute)">${(b.items || []).length} cards ready in your Review tab.</div><button class="btn-secondary" data-goto="review">Open Spaced Review</button></div>`;
   return '';
 }
 
 function renderReader() {
   const lesson = STATE.lessonsCache[STATE.lessonId];
   if (!lesson) return `<div class="card">Loading chapter…</div>`;
-  const pg = STATE.pages[STATE.pageIdx] || [];
+  const ks = STATE.pages[STATE.pageIdx] || [];
   const isLast = STATE.pageIdx >= STATE.pages.length - 1;
   return `<div class="reader-body">
-    ${pg.map((b, i) => renderBlock(b, i, lesson)).join('')}
+    ${STATE.pageIdx === 0 && !AU.on ? `
+      <div class="reader-start-bar">
+        <button class="btn-tutor-start" id="startTutorHeroBtn">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+          <span><b>Listen to the classroom tutor</b><small>Reads the text, explains it &amp; shows slides</small></span>
+        </button>
+      </div>
+    ` : ''}
+    ${ks.map(k => `<div class="blk" id="b${k}">${renderBlock(lesson.blocks[k], k, lesson)}</div>`).join('')}
     ${isLast ? `<div class="ex-card">
-      <div style="font-size:14px;font-weight:700">Finish Chapter ${esc(lesson.topic)}?</div>
-      <div style="font-size:12.5px;color:var(--mute)">Updates your progress bar and syncs with your Supabase account.</div>
-      <button class="btn-primary ${STATE.done[lesson.id] ? 'ok' : ''}" id="finishChapterBtn">
-        ${STATE.done[lesson.id] ? 'Completed ✓ · Review flashcards' : `Mark Chapter ${esc(lesson.topic)} complete`}
-      </button>
+      <div style="font-size:14px;font-weight:700">End of Chapter ${esc(lesson.topic)}</div>
+      <div style="font-size:12.5px;color:var(--mute)">Mark as read to save progress and unlock review cards.</div>
+      <button class="btn-primary ${STATE.done[lesson.id] ? 'ok' : ''}" id="finishChapterBtn">${STATE.done[lesson.id] ? 'Completed ✓ · Review cards' : `Mark Chapter ${esc(lesson.topic)} complete`}</button>
     </div>` : ''}
   </div>`;
 }
 
 function renderReview() {
   if (!STATE.cards.length) return `<div class="card">Loading recall cards…</div>`;
-  if (STATE.cardIdx >= STATE.cards.length) {
-    return `<div class="stack" style="text-align:center;padding:40px 16px">
+  const total = STATE.cards.length;
+  const left = Math.max(0, total - STATE.cardIdx);
+  const donePct = Math.round((Math.min(STATE.cardIdx, total) / Math.max(1, total)) * 100);
+  const upcoming = STATE.cards.slice(STATE.cardIdx + 1, STATE.cardIdx + 4);
+
+  if (left <= 0) {
+    return `<div class="stack" style="text-align:center;padding:30px 16px">
       <div style="width:52px;height:52px;border-radius:16px;background:var(--ok);color:#fff;font-size:24px;display:grid;place-items:center;margin:0 auto">✓</div>
-      <h2 class="serif" style="margin:6px 0 0">All caught up!</h2>
-      <p style="font-size:13px;color:var(--mute);margin:0">You reviewed all ${STATE.cards.length} recall cards.</p>
-      <button class="btn-primary" id="restartCardsBtn">Review deck again</button>
+      <h2 class="serif" style="margin:6px 0 0">Deck complete!</h2>
+      <p style="font-size:13px;color:var(--mute);margin:0">You reviewed all ${total} recall cards.</p>
+      <button class="btn-primary" id="restartCardsBtn">Practice deck again</button>
     </div>`;
   }
+
   const card = STATE.cards[STATE.cardIdx];
-  const left = STATE.cards.length - STATE.cardIdx;
-  return `<div class="stack">
+  return `<div class="stack" style="gap:11px">
     <div class="section-hd">
-      <div><h3 style="font-size:20px">Spaced review</h3><span>${esc(card.ch)}</span></div>
-      <span class="pill live">${left} left</span>
+      <h3 style="font-size:20px">Spaced review</h3>
+      <span class="pill live">${esc(card.ch)}</span>
     </div>
+
+    <div class="rev-stats">
+      <div class="rev-stat"><b style="color:var(--acc)">${left}</b><span>Due left</span></div>
+      <div class="rev-stat"><b style="color:var(--ok)">${STATE.reviewedToday}</b><span>Done today</span></div>
+      <div class="rev-stat"><b>${streakCount() || 1}</b><span>Day streak</span></div>
+    </div>
+    <div class="rev-progress"><div style="width:${donePct}%"></div></div>
 
     <div class="flip-wrap">
       <div id="flashcard" class="flip-inner ${STATE.cardFlipped ? 'is-flipped' : ''}">
         <div class="flip-face">
-          <div class="reader-kicker">Term · Tap to flip</div>
-          <div class="serif" style="font-size:21px;font-weight:700;text-align:center;line-height:1.3">${esc(card.q)}</div>
+          <div class="reader-kicker">Prompt · Tap to flip</div>
+          <div class="serif" style="font-size:20px;font-weight:700;text-align:center;line-height:1.3">${esc(card.q)}</div>
           <div style="text-align:center;font-size:12px;color:var(--acc)">Show answer →</div>
         </div>
         <div class="flip-face flip-back">
           <div class="reader-kicker">${esc(card.ch)}</div>
-          <div class="serif" style="font-size:15.5px;line-height:1.55;text-align:center">${esc(card.a)}</div>
+          <div class="serif" style="font-size:15px;line-height:1.5;text-align:center">${esc(card.a)}</div>
           <div style="text-align:center;font-size:11.5px;color:var(--mute)">Rate your recall below</div>
         </div>
       </div>
@@ -723,53 +1152,30 @@ function renderReview() {
       <button class="rate-btn" data-rate="Good" style="background:var(--okbg);color:var(--ok)">Good<small>3d</small></button>
       <button class="rate-btn" data-rate="Easy" style="background:var(--tint);color:var(--acc)">Easy<small>7d</small></button>
     </div>
+
+    ${upcoming.length ? `<div class="stack" style="gap:6px;margin-top:4px">
+      <div class="reader-kicker">Up next in your deck</div>
+      <div class="up-next-list">
+        ${upcoming.map(u => `<div class="up-next-item"><span style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(u.q)}</span><span class="pill" style="flex:none">${esc(u.ch)}</span></div>`).join('')}
+      </div>
+    </div>` : ''}
   </div>`;
 }
 
 function renderExam() {
   const lesson = STATE.lessonsCache[STATE.caseId];
   const csList = L.filter(l => l.hasCase || l.case);
-  if (!lesson || !lesson.case) {
-    return `<div class="card">Loading case study…</div>`;
-  }
+  if (!lesson || !lesson.case) return `<div class="card">Loading case study…</div>`;
   const kase = lesson.case;
   const saved = (STATE.cs[STATE.caseId] = STATE.cs[STATE.caseId] || {});
   const q = kase.qs?.[0];
   const qs = q ? (saved[q.id] = saved[q.id] || { a: '', reveal: false, ai: null }) : null;
-
   return `<div class="stack">
-    <div>
-      <div class="reader-kicker">Exam practice · Case studies</div>
-      <h2 class="serif" style="margin:3px 0 0;font-size:21px">${esc(kase.title)}</h2>
-    </div>
-
-    <div class="tab-strip">
-      ${csList.map(l => `<button class="tab-chip ${l.id === STATE.caseId ? 'active' : ''}" data-case="${l.id}">Chapter ${esc(l.topic)}</button>`).join('')}
-    </div>
-
+    <div><div class="reader-kicker">Exam practice · Case studies</div><h2 class="serif" style="margin:3px 0 0;font-size:21px">${esc(kase.title)}</h2></div>
+    <div class="tab-strip">${csList.map(l => `<button class="tab-chip ${l.id === STATE.caseId ? 'active' : ''}" data-case="${l.id}">Chapter ${esc(l.topic)}</button>`).join('')}</div>
     <div class="aside-box" style="font-size:13px">${kase.intro || ''}</div>
-
-    ${(kase.docs || []).map((doc, i) => `
-      <div class="card" style="padding:0;overflow:hidden">
-        <button data-doc="${i}" style="width:100%;padding:12px 14px;border:0;background:none;display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600;text-align:left">
-          <span>${esc(doc.title || doc.t || `Document ${i + 1}`)}</span>
-          <span style="color:var(--acc);font-size:12px">${STATE.caseOpenDoc === i ? 'Hide ▲' : 'Read ▼'}</span>
-        </button>
-        ${STATE.caseOpenDoc === i ? `<div style="padding:0 14px 14px;border-top:1px solid var(--rule);padding-top:10px;font-size:12.5px;line-height:1.55;color:var(--mute)">${doc.html || doc.body || ''}</div>` : ''}
-      </div>
-    `).join('')}
-
-    ${q ? `<div class="ex-card">
-      <div class="ex-kicker">Question · ${q.marks} marks · ${esc(q.cw || 'Outline')}</div>
-      <div style="font-size:13.5px;font-weight:700;line-height:1.45">${esc(q.q)}</div>
-      <textarea id="caseAnswer" class="textarea-box" rows="5" placeholder="Draft your answer here (saved locally & synced)…">${esc(qs.a || '')}</textarea>
-      <div class="stack" style="gap:8px">
-        <button class="btn-primary" id="toggleRevealBtn">${qs.reveal ? 'Hide marking points' : 'Reveal marking points'}</button>
-        <button class="btn-secondary" id="aiMarkBtn" ${STATE.aiBusy[q.id] ? 'disabled' : ''}>${STATE.aiBusy[q.id] ? 'Checking with AI…' : 'Get AI second opinion'}</button>
-      </div>
-      ${qs.reveal ? `<div class="ex-fb ok"><b>Marking points:</b><ul style="margin:6px 0 0;padding-left:18px">${(q.pts || []).map(p => `<li style="margin-bottom:4px">${esc(p)}</li>`).join('')}</ul></div>` : ''}
-      ${qs.ai ? `<div class="ex-fb"><b>AI second opinion:</b> ${esc(qs.ai.tip || qs.ai.cw_note || 'Review complete.')}</div>` : ''}
-    </div>` : ''}
+    ${(kase.docs || []).map((doc, i) => `<div class="card" style="padding:0;overflow:hidden"><button data-doc="${i}" style="width:100%;padding:12px 14px;border:0;background:none;display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600;text-align:left"><span>${esc(doc.title || doc.t || `Document ${i + 1}`)}</span><span style="color:var(--acc);font-size:12px">${STATE.caseOpenDoc === i ? 'Hide ▲' : 'Read ▼'}</span></button>${STATE.caseOpenDoc === i ? `<div style="padding:10px 14px 14px;border-top:1px solid var(--rule);font-size:12.5px;line-height:1.55;color:var(--mute)">${doc.html || doc.body || ''}</div>` : ''}</div>`).join('')}
+    ${q ? `<div class="ex-card"><div class="ex-kicker">Question · ${q.marks} marks · ${esc(q.cw || 'Outline')}</div><div style="font-size:13.5px;font-weight:700;line-height:1.45">${esc(q.q)}</div><textarea id="caseAnswer" class="textarea-box" rows="5" placeholder="Draft your answer here…">${esc(qs.a || '')}</textarea><button class="btn-primary" id="toggleRevealBtn">${qs.reveal ? 'Hide marking points' : 'Reveal marking points'}</button><button class="btn-secondary" id="aiMarkBtn" ${STATE.aiBusy[q.id] ? 'disabled' : ''}>${STATE.aiBusy[q.id] ? 'Checking with AI…' : 'Get AI second opinion'}</button>${qs.reveal ? `<div class="ex-fb ok"><b>Marking points:</b><ul style="margin:6px 0 0;padding-left:18px">${(q.pts || []).map(p => `<li style="margin-bottom:4px">${esc(p)}</li>`).join('')}</ul></div>` : ''}${qs.ai ? `<div class="ex-fb"><b>AI second opinion:</b> ${esc(qs.ai.tip || qs.ai.cw_note || 'Review complete.')}</div>` : ''}</div>` : ''}
   </div>`;
 }
 
@@ -778,47 +1184,45 @@ function renderProfile() {
   const doneCount = L.filter(l => STATE.done[l.id]).length;
   return `<div class="stack">
     <div class="card stack" style="gap:12px">
-      <div style="display:flex;align-items:center;gap:12px">
-        <div style="width:44px;height:44px;border-radius:99px;background:${user ? 'var(--brand)' : '#6b7280'};color:#fff;font-weight:700;font-size:16px;display:grid;place-items:center;flex:none">
-          ${user ? esc((user.email || '?')[0].toUpperCase()) : '?'}
+      <div style="display:flex;align-items:center;gap:14px">
+        <div class="ava-big-wrap">
+          <div class="ava-big">${renderAvatarInner()}</div>
+          <label class="ava-edit-btn" title="Change photo">
+            <input id="photoFileInput" type="file" accept="image/*" hidden />
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+          </label>
         </div>
         <div style="min-width:0;flex:1">
-          <div style="font-size:14.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${user ? esc(user.email) : 'Guest learner'}</div>
-          <div style="font-size:12px;color:var(--mute)">${user ? 'Synced with Supabase' : 'Progress saved on this device'}</div>
+          <div style="font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(STATE.profile.name || (user ? 'Exxplainer learner' : 'Guest learner'))}</div>
+          <div style="font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${user ? esc(user.email) : 'Tap Sign in to sync across devices'}</div>
         </div>
       </div>
+
+      <label class="field-lbl">Display name
+        <div style="display:flex;gap:8px">
+          <input id="profileNameInput" class="field-input" type="text" value="${esc(STATE.profile.name)}" placeholder="Add your name" />
+          <button id="saveNameBtn" class="btn-secondary" style="width:auto;padding:0 14px">Save</button>
+        </div>
+      </label>
+
       ${user ? `
         <div class="opt-grid-2">
           <button class="btn-secondary" id="syncNowBtn">Sync now</button>
           <button class="btn-secondary" id="signOutBtn">Sign out</button>
         </div>
       ` : `
-        <form id="authForm" class="stack" style="gap:10px">
-          <label class="field-lbl">Email<input class="field-input" type="email" name="em" required placeholder="you@example.com" /></label>
-          <label class="field-lbl">Password<input class="field-input" type="password" name="pw" minlength="8" required placeholder="Minimum 8 characters" /></label>
-          <button class="btn-primary" type="submit">${STATE.authMode === 'up' ? 'Create free account' : 'Sign in'}</button>
-          <button type="button" class="btn-secondary" id="magicLinkBtn">Email me a sign-in link</button>
-          ${STATE.authMsg ? `<div style="font-size:12px;color:var(--acc)">${esc(STATE.authMsg)}</div>` : ''}
-        </form>
+        <button class="btn-primary" id="openGateBtn">Sign in / Create free account</button>
       `}
     </div>
 
     <div class="card" style="padding:0;overflow:hidden">
-      <div class="toggle-row">
-        <div><div style="font-size:13px;font-weight:600">Chapters completed</div><div style="font-size:11.5px;color:var(--mute)">Stored offline &amp; synced</div></div>
-        <span class="pill ok">${doneCount}/${L.length}</span>
-      </div>
-      <div class="toggle-row">
-        <div><div style="font-size:13px;font-weight:600">Dark appearance</div><div style="font-size:11.5px;color:var(--mute)">Easy on eyes at night</div></div>
-        <button class="switch ${STATE.set.theme === 'dark' ? 'on' : ''}" id="profileDarkSwitch"><span></span></button>
-      </div>
-      <div class="toggle-row">
-        <div><div style="font-size:13px;font-weight:600">Offline study bundle</div><div style="font-size:11.5px;color:var(--mute)">DI1 chapters, glossary &amp; search</div></div>
-        <span class="pill live">Installed</span>
-      </div>
+      <div class="toggle-row"><div><div class="tg-t">Chapters completed</div><div class="tg-s">Saved on device &amp; synced</div></div><span class="pill ok">${doneCount}/${L.length}</span></div>
+      <div class="toggle-row"><div><div class="tg-t">Dark appearance</div><div class="tg-s">Night reading theme</div></div><button class="switch ${STATE.set.theme === 'dark' ? 'on' : ''}" id="profileDarkSwitch"><span></span></button></div>
+      <div class="toggle-row"><div><div class="tg-t">Classroom tutor mode</div><div class="tg-s">Read text first, then explain with slides</div></div><button class="switch ${STATE.set.style !== 'read' ? 'on' : ''}" id="profileTutorSwitch"><span></span></button></div>
     </div>
 
-    <button class="btn-secondary" id="openSettingsProfileBtn">Open reading &amp; paper settings</button>
+    <button class="btn-secondary" id="checkUpdatesBtn">Check for new chapters</button>
+    <button class="btn-secondary" id="openSettingsProfileBtn">Open reading &amp; tutor settings</button>
   </div>`;
 }
 
@@ -827,31 +1231,14 @@ function renderSearch(q) {
   const box = $('#searchResults');
   const rows = [];
   L.forEach(l => rows.push({ type: 'Chapter', title: `${l.topic} ${l.topicTitle}`, sub: l.dek || l.title, go: () => openLesson(l.id, 0) }));
-  (STATE.refs?.gloss || []).forEach(g => rows.push({ type: 'Glossary', title: g.t, sub: g.d, go: () => showExplain('Glossary', g.t, `<p>${esc(g.d)}</p>`) }));
+  (STATE.refs?.gloss || []).forEach(g => rows.push({ type: 'Glossary', title: g.t, sub: g.d, go: () => toast(`${g.t}: ${g.d.slice(0, 70)}`) }));
   const hits = term ? rows.filter(r => (r.title + ' ' + r.sub).toLowerCase().includes(term)).slice(0, 24) : rows.slice(0, 14);
-  if (!hits.length) {
-    box.innerHTML = `<div style="text-align:center;padding:30px 0;font-size:13px;color:var(--mute)">No matches for "${esc(q)}"</div>`;
-    return;
-  }
-  box.innerHTML = hits.map((h, i) => `
-    <button data-sr="${i}" class="course-card" style="padding:11px 12px">
-      <div class="course-body">
-        <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
-          <span class="course-title" style="font-size:13px">${esc(h.title)}</span>
-          <span class="pill live" style="flex:none">${h.type}</span>
-        </div>
-        <p class="course-desc" style="margin-bottom:0">${esc(h.sub)}</p>
-      </div>
-    </button>
-  `).join('');
-  $$('[data-sr]').forEach(btn => btn.addEventListener('click', () => {
-    closeSheet('searchSheet');
-    hits[Number(btn.dataset.sr)].go();
-  }));
+  box.innerHTML = hits.map((h, i) => `<button data-sr="${i}" class="course-card" style="padding:11px 12px"><div class="course-body"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span class="course-title" style="font-size:13px">${esc(h.title)}</span><span class="pill live" style="flex:none">${h.type}</span></div><p class="course-desc" style="margin-bottom:0">${esc(h.sub)}</p></div></button>`).join('') || `<div style="text-align:center;padding:30px 0;font-size:13px;color:var(--mute)">No matches</div>`;
+  $$('[data-sr]').forEach(btn => btn.addEventListener('click', () => { closeSheet('searchSheet'); hits[Number(btn.dataset.sr)].go(); }));
 }
 
-/* ---------- Navigation & Events ---------- */
-async function openLesson(id, pageIdx = 0, autoPlay = false) {
+/* ---------- Navigation & Event Binding ---------- */
+async function openLesson(id, pageIdx = 0, autoPlayTutor = false) {
   STATE.lessonId = id;
   const lesson = await loadLesson(id);
   STATE.pages = splitPages(lesson);
@@ -860,8 +1247,10 @@ async function openLesson(id, pageIdx = 0, autoPlay = false) {
   STATE.pos[id] = { p: STATE.pageIdx, n: STATE.pages.length, t: Date.now() };
   writeJSON('e360pos', STATE.pos);
   markStudiedToday();
-  loadPageAudio(lesson, STATE.pageIdx, autoPlay);
+  document.body.classList.remove('hide-chrome');
   render();
+  if (autoPlayTutor) playPage(STATE.pageIdx, 0, false);
+  else if (AU.on) stopTutor();
   pushProgress(false);
 }
 
@@ -874,151 +1263,147 @@ async function openExam(id) {
 
 function bindEvents() {
   $$('[data-goto]').forEach(b => b.addEventListener('click', () => {
-    const target = b.dataset.goto;
-    if (target === 'exam') openExam(STATE.caseId);
-    else if (target === 'review') { ensureCards().then(() => { STATE.screen = 'review'; render(); }); }
-    else { STATE.screen = target; render(); }
+    const t = b.dataset.goto;
+    if (t === 'exam') openExam(STATE.caseId);
+    else if (t === 'review') ensureCards().then(() => { STATE.screen = 'review'; render(); });
+    else { STATE.screen = t; render(); }
   }));
   $$('[data-unit]').forEach(b => b.addEventListener('click', () => { STATE.unitTab = b.dataset.unit; render(); }));
   $$('[data-open-lesson]').forEach(b => b.addEventListener('click', () => openLesson(b.dataset.openLesson, Number(b.dataset.openPage || 0), false)));
   $$('[data-listen-lesson]').forEach(b => b.addEventListener('click', () => openLesson(b.dataset.listenLesson, Number(b.dataset.openPage || 0), true)));
+  $('#startTutorHeroBtn')?.addEventListener('click', () => playPage(STATE.pageIdx, 0, false));
 
-  // Reader inline interactions
+  // Reader dotted glossary terms -> speech bubble with arrow!
   $$('dfn[data-d]').forEach(el => el.addEventListener('click', (e) => {
     e.stopPropagation();
-    showExplain('Glossary', el.textContent.trim(), `<p>${esc(el.dataset.d)}</p>`);
+    openTermPop(el);
   }));
-  $$('[data-x]').forEach(el => el.addEventListener('click', (e) => {
+
+  // Exact per-sentence click -> speech bubble with pointer arrow pointing at the tapped word!
+  $$('.reader-body [data-x]').forEach(el => el.addEventListener('click', (e) => {
+    if (!STATE.set.explain || e.target.closest('dfn,a,button')) return;
     e.stopPropagation();
     const lesson = STATE.lessonsCache[STATE.lessonId];
-    const ex = lesson?.explain?.[el.dataset.x];
-    if (!ex) return;
-    openExplainPop(el, ex, 'e');
+    const pre = lesson?.explain?.[el.dataset.x];
+    if (!pre) return;
+    const hit = sentenceAt(el, e.clientX, e.clientY);
+    openExplainPop(el, hit, pre, 'e');
   }));
+
   $$('[data-btab]').forEach(b => b.addEventListener('click', () => {
-    const parts = b.dataset.btab.split(':');
-    const idx = Number(parts.pop());
-    STATE.tabsActive[parts.join(':')] = idx;
-    render();
+    const parts = b.dataset.btab.split(':'), idx = Number(parts.pop());
+    STATE.tabsActive[parts.join(':')] = idx; render();
   }));
   $$('[data-think]').forEach(b => b.addEventListener('click', () => {
-    STATE.thinkOpen[b.dataset.think] = !STATE.thinkOpen[b.dataset.think];
-    render();
+    STATE.thinkOpen[b.dataset.think] = !STATE.thinkOpen[b.dataset.think]; render();
   }));
   $$('[data-quiz]').forEach(b => b.addEventListener('click', () => {
-    const parts = b.dataset.quiz.split(':');
-    const oi = Number(parts.pop());
-    STATE.quizAnswers[parts.join(':')] = oi;
+    const parts = b.dataset.quiz.split(':'), oi = Number(parts.pop()), key = parts.join(':');
+    STATE.quizAnswers[key] = oi;
+    const lesson = STATE.lessonsCache[STATE.lessonId];
+    const [, bk, qi] = key.split(':');
+    const correct = lesson?.blocks?.[Number(bk)]?.qs?.[Number(qi)]?.a === oi;
+    if (AU.on && AU.state === 'turn') playFeedback(correct ? 'ok1' : 'no');
     render();
   }));
-  const finishBtn = $('#finishChapterBtn');
-  if (finishBtn) finishBtn.addEventListener('click', () => {
-    if (STATE.done[STATE.lessonId]) {
-      ensureCards().then(() => { STATE.screen = 'review'; render(); });
-    } else {
-      STATE.done[STATE.lessonId] = { t: Date.now() };
-      writeJSON('e360done', STATE.done);
-      markStudiedToday();
-      pushProgress(true);
-      toast('Chapter completed & saved ✓');
-      render();
-    }
+  $$('[data-dpick]').forEach(b => b.addEventListener('click', () => {
+    STATE.dndPick = STATE.dndPick === b.dataset.dpick ? null : b.dataset.dpick; render();
+  }));
+  $$('[data-dbin]').forEach(b => b.addEventListener('click', () => {
+    if (!STATE.dndPick) return;
+    const [pk, pi] = STATE.dndPick.split(':');
+    const [bk, ci] = b.dataset.dbin.split(':');
+    if (pk !== bk) return;
+    const mapKey = `${STATE.lessonId}:${bk}`;
+    STATE.dndPlaced[mapKey] = STATE.dndPlaced[mapKey] || {};
+    STATE.dndPlaced[mapKey][Number(pi)] = Number(ci);
+    STATE.dndPick = null;
+    render();
+  }));
+
+  $('#finishChapterBtn')?.addEventListener('click', () => {
+    if (STATE.done[STATE.lessonId]) ensureCards().then(() => { STATE.screen = 'review'; render(); });
+    else { STATE.done[STATE.lessonId] = { t: Date.now() }; writeJSON('e360done', STATE.done); markStudiedToday(); pushProgress(true); toast('Chapter completed ✓'); render(); }
   });
 
   // Review
-  const fc = $('#flashcard');
-  if (fc) fc.addEventListener('click', () => { STATE.cardFlipped = !STATE.cardFlipped; fc.classList.toggle('is-flipped', STATE.cardFlipped); });
-  $$('[data-rate]').forEach(b => b.addEventListener('click', () => {
-    STATE.cardIdx++;
-    STATE.cardFlipped = false;
-    markStudiedToday();
-    toast(`Scheduled (${b.dataset.rate})`);
-    render();
-  }));
-  const restart = $('#restartCardsBtn');
-  if (restart) restart.addEventListener('click', () => { STATE.cardIdx = 0; STATE.cardFlipped = false; render(); });
+  $('#flashcard')?.addEventListener('click', () => { STATE.cardFlipped = !STATE.cardFlipped; $('#flashcard').classList.toggle('is-flipped', STATE.cardFlipped); });
+  $$('[data-rate]').forEach(b => b.addEventListener('click', () => { STATE.cardIdx++; STATE.reviewedToday++; STATE.cardFlipped = false; markStudiedToday(); toast(`Scheduled (${b.dataset.rate})`); render(); }));
+  $('#restartCardsBtn')?.addEventListener('click', () => { STATE.cardIdx = 0; STATE.cardFlipped = false; render(); });
 
   // Exam
   $$('[data-case]').forEach(b => b.addEventListener('click', () => openExam(b.dataset.case)));
-  $$('[data-doc]').forEach(b => b.addEventListener('click', () => {
-    const i = Number(b.dataset.doc);
-    STATE.caseOpenDoc = STATE.caseOpenDoc === i ? -1 : i;
-    render();
-  }));
-  const ca = $('#caseAnswer');
-  if (ca) ca.addEventListener('input', () => {
-    const q = STATE.lessonsCache[STATE.caseId]?.case?.qs?.[0];
-    if (!q) return;
-    STATE.cs[STATE.caseId][q.id].a = ca.value;
-    STATE.cs[STATE.caseId][q.id].t = Date.now();
-    writeJSON('e360case', STATE.cs);
+  $$('[data-doc]').forEach(b => b.addEventListener('click', () => { const i = Number(b.dataset.doc); STATE.caseOpenDoc = STATE.caseOpenDoc === i ? -1 : i; render(); }));
+  $('#caseAnswer')?.addEventListener('input', (e) => {
+    const q = STATE.lessonsCache[STATE.caseId]?.case?.qs?.[0]; if (!q) return;
+    STATE.cs[STATE.caseId][q.id].a = e.target.value; writeJSON('e360case', STATE.cs);
   });
-  const tr = $('#toggleRevealBtn');
-  if (tr) tr.addEventListener('click', () => {
-    const q = STATE.lessonsCache[STATE.caseId]?.case?.qs?.[0];
-    if (!q) return;
-    STATE.cs[STATE.caseId][q.id].reveal = !STATE.cs[STATE.caseId][q.id].reveal;
-    writeJSON('e360case', STATE.cs);
-    render();
+  $('#toggleRevealBtn')?.addEventListener('click', () => {
+    const q = STATE.lessonsCache[STATE.caseId]?.case?.qs?.[0]; if (!q) return;
+    STATE.cs[STATE.caseId][q.id].reveal = !STATE.cs[STATE.caseId][q.id].reveal; writeJSON('e360case', STATE.cs); render();
   });
-  const aiBtn = $('#aiMarkBtn');
-  if (aiBtn) aiBtn.addEventListener('click', async () => {
-    const q = STATE.lessonsCache[STATE.caseId]?.case?.qs?.[0];
-    if (!q) return;
-    if (!STATE.sbUser || !STATE.sbc) { toast('Sign in on the Profile tab for AI feedback'); return; }
+  $('#aiMarkBtn')?.addEventListener('click', async () => {
+    const q = STATE.lessonsCache[STATE.caseId]?.case?.qs?.[0]; if (!q) return;
+    if (!STATE.sbUser || !STATE.sbc) { toast('Sign in on Profile for AI feedback'); return; }
     const ans = (STATE.cs[STATE.caseId][q.id].a || '').trim();
     if (ans.split(/\s+/).length < 10) { toast('Write at least 10 words first'); return; }
     STATE.aiBusy[q.id] = true; render();
     try {
       const { data } = await STATE.sbc.auth.getSession();
-      const tok = data?.session?.access_token;
       const r = await fetch(`${REMOTE_ORIGIN}/api/mark`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${tok}` },
+        method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${data?.session?.access_token}` },
         body: JSON.stringify({ q: q.q, cw: q.cw || 'Outline', cwdef: '', pts: q.pts || [], sents: ans.split(/(?<=[.!?])\s+/).filter(Boolean) })
       });
       const j = await r.json();
       if (j.ok) { STATE.cs[STATE.caseId][q.id].ai = j; writeJSON('e360case', STATE.cs); toast('AI feedback ready ✓'); }
-      else toast('AI check unavailable right now');
-    } catch { toast('Could not reach AI marking service'); }
+    } catch { toast('Could not reach AI marking'); }
     STATE.aiBusy[q.id] = false; render();
   });
 
-  // Profile
-  const syncBtn = $('#syncNowBtn');
-  if (syncBtn) syncBtn.addEventListener('click', async () => { await pushProgress(true); toast('Progress synced ✓'); });
-  const outBtn = $('#signOutBtn');
-  if (outBtn) outBtn.addEventListener('click', async () => { if (STATE.sbc) await STATE.sbc.auth.signOut(); STATE.sbUser = null; toast('Signed out'); render(); });
-  const darkSw = $('#profileDarkSwitch');
-  if (darkSw) darkSw.addEventListener('click', () => { STATE.set.theme = STATE.set.theme === 'dark' ? 'light' : 'dark'; applySettings(); render(); });
-  const osp = $('#openSettingsProfileBtn');
-  if (osp) osp.addEventListener('click', () => openSheet('settingsSheet'));
-
-  const af = $('#authForm');
-  if (af) af.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (!STATE.sbc) { STATE.authMsg = 'Connect to internet to sign in.'; render(); return; }
-    const em = af.em.value.trim(), pw = af.pw.value;
-    STATE.authMsg = 'Signing in…'; render();
-    const { error } = await STATE.sbc.auth.signInWithPassword({ email: em, password: pw });
-    STATE.authMsg = error ? error.message : 'Signed in!';
-    if (!error) toast('Signed in & syncing ✓');
+  // Profile name & photo upload
+  $('#saveNameBtn')?.addEventListener('click', () => {
+    const val = ($('#profileNameInput')?.value || '').trim();
+    STATE.profile.name = val;
+    writeJSON('e360profile', STATE.profile);
+    pushProgress(true);
+    updateChrome();
+    toast(val ? `Saved name: ${val}` : 'Name cleared');
     render();
   });
-  const ml = $('#magicLinkBtn');
-  if (ml) ml.addEventListener('click', async () => {
-    const em = $('#authForm input[name=em]')?.value.trim();
-    if (!em) { toast('Enter your email first'); return; }
-    if (!STATE.sbc) { toast('Connect to internet first'); return; }
-    const { error } = await STATE.sbc.auth.signInWithOtp({ email: em, options: { emailRedirectTo: `${REMOTE_ORIGIN}/` } });
-    STATE.authMsg = error ? error.message : 'Check your email for a sign-in link.';
-    render();
+  $('#photoFileInput')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const cv = document.createElement('canvas');
+        const sz = 160; cv.width = sz; cv.height = sz;
+        const ctx = cv.getContext('2d');
+        const m = Math.min(img.width, img.height);
+        ctx.drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, sz, sz);
+        STATE.profile.photo = cv.toDataURL('image/jpeg', 0.82);
+        writeJSON('e360profile', STATE.profile);
+        pushProgress(true);
+        updateChrome();
+        toast('Profile photo updated ✓');
+        render();
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
   });
+  $('#openGateBtn')?.addEventListener('click', () => { STATE.guestSkipped = false; showAuthGateIfNeeded(); });
+  $('#syncNowBtn')?.addEventListener('click', async () => { await pushProgress(true); toast('Synced ✓'); });
+  $('#signOutBtn')?.addEventListener('click', async () => { await STATE.sbc?.auth.signOut(); STATE.sbUser = null; toast('Signed out'); render(); });
+  $('#profileDarkSwitch')?.addEventListener('click', () => { STATE.set.theme = STATE.set.theme === 'dark' ? 'light' : 'dark'; applySettings(); render(); });
+  $('#profileTutorSwitch')?.addEventListener('click', () => { STATE.set.style = STATE.set.style === 'read' ? 'tutor' : 'read'; applySettings(); render(); });
+  $('#checkUpdatesBtn')?.addEventListener('click', () => { toast('Checking for updates…'); refreshCourseManifest(true); });
+  $('#openSettingsProfileBtn')?.addEventListener('click', () => openSheet('settingsSheet'));
 }
 
 function render() {
   clearExplainPop();
-  if (STATE.screen !== 'reader') clearTutorCard();
   const el = $('#screen');
   if (STATE.screen === 'home') el.innerHTML = renderHome();
   else if (STATE.screen === 'library') el.innerHTML = renderLibrary();
@@ -1031,7 +1416,20 @@ function render() {
   updateChrome();
 }
 
-// Persistent controls
+/* Auto-hide header & floating dock on scroll inside Reader */
+let lastScrollY = 0;
+$('#screen').addEventListener('scroll', () => {
+  if (STATE.screen !== 'reader') return;
+  if ($('.xw')) clearExplainPop();
+  const y = $('#screen').scrollTop;
+  const delta = y - lastScrollY;
+  if (Math.abs(delta) > 8) {
+    document.body.classList.toggle('hide-chrome', y > 48 && delta > 0 && !AU.exp);
+    lastScrollY = y;
+  }
+}, { passive: true });
+
+/* Persistent UI Controls */
 $$('.nav-tab').forEach(b => b.addEventListener('click', () => {
   const tab = b.dataset.tab;
   if (tab === 'exam') openExam(STATE.caseId);
@@ -1039,45 +1437,131 @@ $$('.nav-tab').forEach(b => b.addEventListener('click', () => {
   else { STATE.screen = tab; render(); }
 }));
 $('#brandBtn').addEventListener('click', () => { STATE.screen = 'home'; render(); });
-$('#backBtn').addEventListener('click', () => { STATE.screen = 'library'; render(); });
+$('#headerAvatarBtn').addEventListener('click', () => { STATE.screen = 'profile'; render(); });
+$('#backBtn').addEventListener('click', () => { stopTutor(); STATE.screen = 'library'; render(); });
 $('#openSettingsBtn').addEventListener('click', () => openSheet('settingsSheet'));
 $('#openSearchBtn').addEventListener('click', () => openSheet('searchSheet'));
 $('#searchInput').addEventListener('input', (e) => renderSearch(e.target.value));
 $$('[data-close]').forEach(b => b.addEventListener('click', () => closeSheet(b.dataset.close)));
 $$('.sheet-backdrop').forEach(bd => bd.addEventListener('click', (e) => { if (e.target === bd) bd.classList.remove('open'); }));
+$('#boardCloseBtn').addEventListener('click', () => { AU.boardHidden = true; hideBoard(); toast('Slides hidden. Expand player to show again.'); });
 
-$('#prevPgBtn').addEventListener('click', () => { if (STATE.pageIdx > 0) openLesson(STATE.lessonId, STATE.pageIdx - 1, false); });
+$('#prevPgBtn').addEventListener('click', () => { if (STATE.pageIdx > 0) openLesson(STATE.lessonId, STATE.pageIdx - 1, AU.on && AU.state === 'playing'); });
 $('#nextPgBtn').addEventListener('click', () => {
-  if (STATE.pageIdx < STATE.pages.length - 1) openLesson(STATE.lessonId, STATE.pageIdx + 1, false);
-  else {
-    STATE.done[STATE.lessonId] = { t: Date.now() };
-    writeJSON('e360done', STATE.done);
-    pushProgress(true);
-    toast('Chapter completed ✓');
-    STATE.screen = 'home';
+  if (STATE.pageIdx < STATE.pages.length - 1) openLesson(STATE.lessonId, STATE.pageIdx + 1, AU.on && AU.state === 'playing');
+  else { STATE.done[STATE.lessonId] = { t: Date.now() }; writeJSON('e360done', STATE.done); pushProgress(true); toast('Chapter completed ✓'); STATE.screen = 'home'; render(); }
+});
+
+/* Center Tutor Orb & Full Player controls */
+$('#tutorOrb').addEventListener('click', () => {
+  if (!AU.on) playPage(STATE.pageIdx, 0, false);
+  else setPlayerExpanded(!AU.exp);
+});
+$('#orbTip').addEventListener('click', () => {
+  if (AU.page < STATE.pages.length - 1) playPage(AU.page + 1, 0, false);
+  else stopTutor();
+});
+$('#auMinBtn').addEventListener('click', () => setPlayerExpanded(false));
+$('#auStopBtn').addEventListener('click', stopTutor);
+$('#auPlayBtn').addEventListener('click', () => { if (AU.state === 'playing') pauseTutor(); else playPage(AU.page, AU.idx, true); armAutoCollapse(); });
+$('#auPrevBtn').addEventListener('click', () => { playPage(AU.page, Math.max(0, AU.idx - 1), true); armAutoCollapse(); });
+$('#auNextBtn').addEventListener('click', () => { playPage(AU.page, Math.min(AU.items.length - 1, AU.idx + 1), true); armAutoCollapse(); });
+$('#speedBtn').addEventListener('click', () => {
+  STATE.set.rate = SPEEDS[(SPEEDS.indexOf(STATE.set.rate || 1) + 1) % SPEEDS.length];
+  audioEl.playbackRate = STATE.set.rate;
+  applySettings(); updateOrbUI(); armAutoCollapse();
+});
+$('#auSlidesBtn').addEventListener('click', () => {
+  STATE.set.slides = !STATE.set.slides; AU.boardHidden = !STATE.set.slides;
+  applySettings(); if (!STATE.set.slides) hideBoard(); else if (AU.items[AU.idx]) showBoard(AU.items[AU.idx]);
+  updateOrbUI(); armAutoCollapse();
+});
+$('#auPauseExBtn').addEventListener('click', () => { STATE.set.pauseEx = !STATE.set.pauseEx; applySettings(); updateOrbUI(); armAutoCollapse(); });
+$('#seekBar').addEventListener('click', (e) => {
+  const rect = e.currentTarget.getBoundingClientRect();
+  const f = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+  const lesson = STATE.lessonsCache[STATE.lessonId], list = lesson && getRecList(lesson);
+  if (list && list.every(x => x && x.d)) {
+    let t = f * list.reduce((a, x) => a + x.d, 0), p = 0;
+    while (p < list.length - 1 && t > list[p].d) { t -= list[p].d; p++; }
+    let ci = 0; const c = list[p].c || [];
+    while (ci + 1 < c.length && c[ci + 1] <= t) ci++;
+    playPage(p, ci, true);
+  }
+});
+
+/* Settings sheet */
+$$('[data-set-theme]').forEach(b => b.addEventListener('click', () => { STATE.set.theme = b.dataset.setTheme; applySettings(); }));
+$$('[data-set-paper]').forEach(b => b.addEventListener('click', () => { STATE.set.paper = b.dataset.setPaper; applySettings(); }));
+$$('[data-set-size]').forEach(b => b.addEventListener('click', () => { STATE.set.size = b.dataset.setSize; applySettings(); }));
+$$('[data-set-font]').forEach(b => b.addEventListener('click', () => { STATE.set.font = b.dataset.setFont; applySettings(); }));
+$$('[data-set-style]').forEach(b => b.addEventListener('click', () => { STATE.set.style = b.dataset.setStyle; applySettings(); if (AU.on) playPage(AU.page, 0, true); }));
+$$('[data-sw]').forEach(b => b.addEventListener('click', () => {
+  const k = b.dataset.sw; STATE.set[k] = !STATE.set[k]; applySettings();
+  if (k === 'slides' && !STATE.set.slides) hideBoard();
+  if (k === 'readfirst' && AU.on) playPage(AU.page, 0, true);
+  if (k === 'explain' && !STATE.set.explain) clearExplainPop();
+}));
+
+/* Dismiss speech bubble when tapping outside */
+document.addEventListener('click', (e) => {
+  if ($('.xw') && !e.target.closest('.xw, .xbar, [data-x], dfn')) clearExplainPop();
+});
+
+/* Welcome Auth Gate */
+$('#gateTabUp').addEventListener('click', () => {
+  STATE.gateMode = 'up';
+  $('#gateTabUp').classList.add('active'); $('#gateTabIn').classList.remove('active');
+  $('#gateNameWrap').classList.remove('hidden');
+  $('#gateSubmitBtn').textContent = 'Create free account';
+  $('#gateMsg').textContent = '';
+});
+$('#gateTabIn').addEventListener('click', () => {
+  STATE.gateMode = 'in';
+  $('#gateTabIn').classList.add('active'); $('#gateTabUp').classList.remove('active');
+  $('#gateNameWrap').classList.add('hidden');
+  $('#gateSubmitBtn').textContent = 'Sign in';
+  $('#gateMsg').textContent = '';
+});
+$('#gateGuestBtn').addEventListener('click', () => {
+  STATE.guestSkipped = true;
+  try { sessionStorage.setItem('e360guest', '1'); } catch {}
+  showAuthGateIfNeeded();
+});
+$('#gateMagicBtn').addEventListener('click', async () => {
+  const em = $('#gateForm input[name=em]').value.trim();
+  if (!em) { $('#gateMsg').textContent = 'Enter your email address first.'; return; }
+  if (!STATE.sbc) { $('#gateMsg').textContent = 'Connect to internet to sign in.'; return; }
+  const { error } = await STATE.sbc.auth.signInWithOtp({ email: em, options: { emailRedirectTo: `${REMOTE_ORIGIN}/` } });
+  $('#gateMsg').textContent = error ? error.message : 'Check your email for a sign-in link.';
+});
+$('#gateForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!STATE.sbc) { $('#gateMsg').textContent = 'Connect to internet to sign in.'; return; }
+  const f = e.target, em = f.em.value.trim(), pw = f.pw.value, nm = f.name?.value.trim();
+  $('#gateMsg').textContent = 'Please wait…';
+  if (STATE.gateMode === 'up') {
+    const { data, error } = await STATE.sbc.auth.signUp({ email: em, password: pw, options: { data: nm ? { full_name: nm } : undefined, emailRedirectTo: `${REMOTE_ORIGIN}/` } });
+    if (error) { $('#gateMsg').textContent = error.message; return; }
+    if (nm) { STATE.profile.name = nm; writeJSON('e360profile', STATE.profile); }
+    $('#gateMsg').textContent = data?.session ? 'Account created!' : 'Check your email to confirm your account.';
+    if (data?.session) { STATE.sbUser = data.session.user; showAuthGateIfNeeded(); render(); }
+  } else {
+    const { data, error } = await STATE.sbc.auth.signInWithPassword({ email: em, password: pw });
+    if (error) { $('#gateMsg').textContent = error.message; return; }
+    STATE.sbUser = data.user;
+    showAuthGateIfNeeded();
+    pullProgress();
     render();
   }
 });
-$('#audioPlayBtn').addEventListener('click', toggleAudio);
-$('#speedBtn').addEventListener('click', () => {
-  STATE.audioSpeed = SPEEDS[(SPEEDS.indexOf(STATE.audioSpeed) + 1) % SPEEDS.length];
-  audioEl.playbackRate = STATE.audioSpeed;
-  updateAudioUI();
-});
-$('#seekBar').addEventListener('click', (e) => {
-  if (!STATE.audioDur) return;
-  const rect = e.currentTarget.getBoundingClientRect();
-  audioEl.currentTime = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) * STATE.audioDur;
-});
 
-$$('[data-set-theme]').forEach(b => b.addEventListener('click', () => { STATE.set.theme = b.dataset.setTheme; applySettings(); pushProgress(false); }));
-$$('[data-set-paper]').forEach(b => b.addEventListener('click', () => { STATE.set.paper = b.dataset.setPaper; applySettings(); pushProgress(false); }));
-$$('[data-set-size]').forEach(b => b.addEventListener('click', () => { STATE.set.size = b.dataset.setSize; applySettings(); pushProgress(false); }));
-$$('[data-set-font]').forEach(b => b.addEventListener('click', () => { STATE.set.font = b.dataset.setFont; applySettings(); pushProgress(false); }));
-
-// Boot
+/* Boot */
 applySettings();
+showAuthGateIfNeeded();
 render();
 loadRefs();
 ensureCards().then(() => updateChrome());
 initSupabase();
+refreshCourseManifest(false);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshCourseManifest(false); });
