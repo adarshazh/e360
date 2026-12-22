@@ -1,0 +1,10 @@
+name: Check chapters work in the app
+on:
+  push:
+    paths: ['lessons/**', 'lessons.js', 'audio/**', 'mobile/www/js/**']
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node mobile/scripts/check-content.js
