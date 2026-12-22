@@ -31,7 +31,13 @@ start=lambda:adb('shell','am','start','-n',A+'/.MainActivity')
 home=lambda:adb('shell','input','keyevent','3')
 def publish(n): shutil.copytree(f'/tmp/up{n}','site/app',dirs_exist_ok=True)
 try:
-    adb('shell','settings','put','global','hide_error_dialogs','1'); time.sleep(100); print('load',adb('shell','cat','/proc/loadavg')); adb('logcat','-b','all','-c')
+    adb('shell','settings','put','global','hide_error_dialogs','1'); adb('root'); time.sleep(5); adb('wait-for-device')
+    for p_ in ('com.google.android.gms','com.android.vending','com.google.android.googlequicksearchbox','com.google.android.apps.messaging','com.google.android.youtube'): adb('shell','pm','disable-user','--user','0',p_)
+    for _ in range(40):
+        l_=adb('shell','cat','/proc/loadavg').split()
+        if l_ and float(l_[0])<1.5: break
+        time.sleep(10)
+    print('load',l_); out.append('load '+' '.join(l_[:3])); adb('shell','rm','-rf','/data/anr/*'); adb('logcat','-b','all','-c')
     publish(101); print(adb('install','-r',sys.argv[1],t=180)); start(); time.sleep(12)
     v=ev('BUILD'); ok('app starts',v==100,v); ok('sign-in is required',ev("!document.querySelector('#authGate').classList.contains('hidden')")==True)
     ev("$('#gateGuestBtn').click();1"); r=ev("(async()=>{const a=await openLesson('d2',0);const g=!$('#authGate').classList.contains('hidden');$('#gateGuestBtn').click();const b=await openLesson('d1',0);return [a,g,b]})()"); ok('guest: only the first chapter',r==[False,True,True],r)
@@ -57,5 +63,6 @@ crash=adb('logcat','-b','crash','-d',t=30)[-1800:]; ev_=[l for l in adb('logcat'
 log=[l for l in adb('logcat','-d',t=30).split('\n') if re.search('apgo|Capacitor',l) and re.search(' [EW] |pdat|build',l)][-14:]
 esc=lambda s:s.replace('%','%25').replace('\n','%0A')
 print('::notice title=Emulator::'+esc('\n'.join(out)))
-cpu=[l for l in adb('logcat','-b','system,main','-d',t=30).split('\n') if re.search(r'ANR in|Load: |% \d+/|% TOTAL',l)][:24]; ok('Android never reported the app as frozen',not any('ANR in dev.exx' in l for l in cpu)); print('::notice title=Emulator2::'+esc('\n'.join(out))); print('::notice title=CPU::'+esc('\n'.join(l[33:200] for l in cpu) or 'none')); print('::notice title=Crash::'+esc(crash or 'none')); print('::notice title=Process::'+esc('\n'.join(l[:230] for l in ev_)))
+cpu=[l for l in adb('logcat','-b','system,main','-d',t=30).split('\n') if re.search(r'ANR in|Load: |% \d+/|% TOTAL',l)][:24]; ok('Android never reported the app as frozen',not any('ANR in dev.exx' in l for l in cpu)); tr=adb('shell','cat /data/anr/*',t=60); i_=tr.find('"main" prio'); print('::notice title=Main thread::'+esc(tr[i_:i_+3800] if i_>=0 else 'no freeze recorded'))
+print('::notice title=Emulator2::'+esc('\n'.join(out))); print('::notice title=CPU::'+esc('\n'.join(l[33:200] for l in cpu) or 'none')); print('::notice title=Crash::'+esc(crash or 'none')); print('::notice title=Process::'+esc('\n'.join(l[:230] for l in ev_)))
 if any(o.startswith('FAIL') for o in out): print('::warning title=Log::'+esc('\n'.join(l[-260:] for l in log)))
