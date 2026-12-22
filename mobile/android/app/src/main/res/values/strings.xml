@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Exxplainer 360</string>
+    <string name="title_activity_main">Exxplainer 360</string>
+    <string name="package_name">dev.exxplainer360.app</string>
+    <string name="custom_url_scheme">dev.exxplainer360.app</string>
+</resources>

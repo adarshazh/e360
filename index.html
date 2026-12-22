@@ -2,11 +2,14 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Exxplainer 360 · Health and safety, explained</title>
 <link rel="icon" href="icon-48.png" type="image/png">
 <link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1934CF">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Exxplainer 360">
 <meta name="description" content="Interactive study books for the NEBOSH International Diploma (DI1, DI2 and DI3): tutor narration, plain-English explainers and exam practice. Independent, not endorsed by NEBOSH.">
 <link rel="canonical" href="https://exxplainer360.pages.dev/">
 <meta property="og:type" content="website">
@@ -1821,6 +1824,13 @@ addEventListener('claude:export',e=>e.detail.setRows('#app',C.units.flatMap(u=>t
 (async()=>{try{if(!window.claude)return;const [d,us]=await Promise.all([claude.use('db'),claude.use('user')]);if(!d||!us)return;uid=await us.id();if(!uid)return;db=d;$('#sync').textContent='Reading progress synced to your account';
   db.collection(`data/users/${uid}/lists/pos`).onSnapshot(s=>{if(s.metadata&&s.metadata.fromCache&&!s.docs.length)return;let ch=false;s.docs.forEach(x=>{const v=x.data();if(!POS[x.id]||(v.t||0)>(POS[x.id].t||0)){POS[x.id]={...v};ch=true}});for(const k in POS){if(!s.docs.find(d=>d.id===k)){try{db.doc(`data/users/${uid}/lists/pos/${k}`).set(POS[k])}catch(e){}}}if(ch){try{localStorage.setItem('e360pos',JSON.stringify(POS))}catch(e){}if(!$('#v-home').hidden)renderHome()}},()=>{});
   db.collection(`data/users/${uid}`).onSnapshot(s=>{if(s.metadata&&s.metadata.fromCache&&!s.docs.length)return;const remote={};s.docs.forEach(x=>remote[x.id]={...x.data()});for(const k in done)if(!remote[k]){db.doc(`data/users/${uid}/${k}`).set(done[k]).catch(()=>{});remote[k]=done[k]}done=remote;saveLocal();if(!$('#v-lesson').hidden)drawEnd();else route()},()=>{})}catch(e){}})();
+}
+</script>
+<script>
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.claude) {
+  addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
 }
 </script>
 </body>
