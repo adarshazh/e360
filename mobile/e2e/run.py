@@ -36,12 +36,13 @@ try:
     ev("$('#gateGuestBtn').click();1"); r=ev("(async()=>{const a=await openLesson('d2',0);const g=!$('#authGate').classList.contains('hidden');$('#gateGuestBtn').click();const b=await openLesson('d1',0);return [a,g,b]})()"); ok('guest: only the first chapter',r==[False,True,True],r)
     subprocess.run(['node','mobile/scripts/make-test-chapter.js','site']); home(); time.sleep(3); start(); v=until("L.some(l=>l.id==='d9')",True,60); ok('a newly pushed chapter appears with no app update',v==True and ev('BUILD')==100,v)
     v=until('UPD.queued',101,90); ok('new version downloaded in the background',v==101,v)
-    ev("setUser({id:'u1',email:'a@b.c',user_metadata:{}});1"); ok('the new chapter opens',ev("openLesson('d9',0).then(()=>!!$('.blk')&&STATE.pages.length>5)")==True)
+    ev("setUser({id:'u1',email:'a@b.c',user_metadata:{}});1"); ok('explain starts at the tapped sentence',(lambda r:isinstance(r,list) and 0<r[0]-r[1]<6)(ev("""(async()=>{await openLesson('d3',0);const it=buildTutorItems(STATE.lessonsCache.d3,0),s='The Governing Body is the ILO’s executive council.',w=spokenSpot(STATE.lessonsCache.d3,it,'p2',s);explainHere('p2',s);await new Promise(r=>setTimeout(r,4000));const o=[audioEl.currentTime,w.sec];stopTutor();return o})()""")))
+    ok('the new chapter opens',ev("openLesson('d9',0).then(()=>!!$('.blk')&&STATE.pages.length>5)")==True)
     r=ev("""(async()=>{await openLesson('d3',2);await new Promise(r=>setTimeout(r,800));const its=buildTutorItems(STATE.lessonsCache.d3,2),k=its.filter(x=>x.mode==='explain').pop().x,w=its.findIndex(x=>x.mode==='explain'&&x.x===k);explainHere(k);await new Promise(r=>setTimeout(r,5000));return [audioEl.currentTime,AU.ctx.c[w],audioEl.paused]})()"""); ok('explain this section starts at the section',isinstance(r,list) and 0<r[0]-r[1]<6 and not r[2],r)
     home(); time.sleep(12); start(); time.sleep(5); v=ev('BUILD'); ok('no update while the tutor is talking',v==100,v)
     ev("stopTutor();openLesson('d3',1).then(()=>1)"); time.sleep(1.5)
     p=ev("""(()=>{const f=s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]};return [f('[data-dpick="5:0"]'),f('[data-dbin="5:0"]'),devicePixelRatio,innerHeight]})()""")
-    d=adb('shell','dumpsys','window'); m=re.search(r'type=statusBars[^\n]*frame=\[0,0\]\[\d+,(\d+)\]',d); sb=int(m[1]) if m else 0
+    adb('shell','uiautomator','dump','/sdcard/w.xml'); m=re.search(r'class="android.webkit.WebView"[^>]*bounds="\[(\d+),(\d+)\]',adb('shell','cat','/sdcard/w.xml')); sb=int(m[2]) if m else 66
     k=p[2]; q=[p[0][0]*k,p[0][1]*k+sb,p[1][0]*k,p[1][1]*k+sb]; adb('shell','input','swipe',*[str(int(z)) for z in q],'900'); time.sleep(1.5)
     n=ev("JSON.stringify(STATE.dndPlaced['d3:5']||{})"); ok('finger drag drops the card in the box',n=='{"0":0}',f'{n} bar {sb}')
     home(); time.sleep(14); start(); time.sleep(8); v=ev('BUILD'); ok('update installed by itself',v==101,v)
