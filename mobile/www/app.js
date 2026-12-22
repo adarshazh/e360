@@ -632,12 +632,21 @@ function armAutoCollapse() {
   }, 8000);
 }
 
+let fbAudioEl = null;
 function playFeedback(kind) {
-  const src = `${REMOTE_ORIGIN}/audio/fb/h/${kind}.mp3`;
-  const fb = new Audio(src);
+  try { if (fbAudioEl) fbAudioEl.pause(); } catch {}
+  const localSrc = `audio/fb/h/${kind}.mp3`;
+  const fb = new Audio(localSrc);
+  fbAudioEl = fb;
   fb.playbackRate = STATE.set.rate || 1;
-  fb.play().catch(() => {});
+  fb.play().catch(() => {
+    const remote = new Audio(`${REMOTE_ORIGIN}/audio/fb/h/${kind}.mp3`);
+    fbAudioEl = remote;
+    remote.playbackRate = STATE.set.rate || 1;
+    remote.play().catch(() => {});
+  });
 }
+const pickOkFeedback = () => ['ok1', 'ok2', 'ok3'][Math.floor(Math.random() * 3)];
 
 function stopTutor() {
   AU.run++;
@@ -1077,17 +1086,68 @@ function renderBlock(b, k, lesson) {
   if (b.type === 'quiz') {
     return (b.qs || []).map((q, qi) => {
       const key = `${lesson.id}:${k}:${qi}`, pick = STATE.quizAnswers[key], okIdx = q.a;
-      return `<div class="ex-card"><div class="ex-kicker">${esc(b.h || 'Quick check')}</div><div style="font-size:13.5px;font-weight:700">${esc(q.q)}</div><div class="stack" style="gap:7px">${(q.o || []).map((opt, oi) => `<button class="ex-opt ${pick == null ? '' : (oi === okIdx ? 'ok' : (oi === pick ? 'bad' : ''))}" data-quiz="${key}:${oi}">${esc(opt)}</button>`).join('')}</div>${pick != null && q.e ? `<div class="ex-fb ${pick === okIdx ? 'ok' : 'bad'}">${esc(q.e)}</div>` : ''}</div>`;
+      return `<div class="ex-card" data-qcard="${key}"><div class="ex-kicker">${esc(b.h || 'Quick check')}</div><div style="font-size:13.5px;font-weight:700">${esc(q.q)}</div><div class="stack" style="gap:7px">${(q.o || []).map((opt, oi) => `<button class="ex-opt ${pick == null ? '' : (oi === okIdx ? 'ok' : (oi === pick ? 'bad' : ''))}" data-quiz="${key}:${oi}">${esc(opt)}</button>`).join('')}</div>${pick != null && q.e ? `<div class="ex-fb ${pick === okIdx ? 'ok' : 'bad'}">${esc(q.e)}</div>` : ''}</div>`;
     }).join('');
   }
-  if (b.type === 'dnd' || b.type === 'sort') {
+  if (b.type === 'dnd') {
     const items = b.items || [];
-    const cats = b.cats || b.bins || ['Option A', 'Option B'];
-    const placed = STATE.dndPlaced[`${lesson.id}:${k}`] || {};
+    const bins = b.bins || ['Option A', 'Option B'];
+    const mapKey = `${lesson.id}:${k}`;
+    STATE.dndChecked = STATE.dndChecked || {};
+    const placed = (STATE.dndPlaced[mapKey] = STATE.dndPlaced[mapKey] || {});
+    const checked = !!STATE.dndChecked[mapKey];
     const unplaced = items.map((it, idx) => ({ it, idx })).filter(x => placed[x.idx] == null);
-    return `<div class="ex-card"><div class="ex-kicker">${esc(b.h || 'Sort exercise')}</div><div style="font-size:12.5px;color:var(--mute)">${b.intro || 'Tap an item, then tap the matching bucket.'}</div>
-      <div style="display:flex;flex-wrap:wrap;gap:6px">${unplaced.map(x => `<button class="sort-chip ${STATE.dndPick === `${k}:${x.idx}` ? 'sel' : ''}" data-dpick="${k}:${x.idx}">${esc(x.it.t || x.it[0] || x.it)}</button>`).join('') || '<span class="pill ok">All placed!</span>'}</div>
-      <div class="sort-bins">${cats.slice(0, 2).map((c, ci) => `<div class="sort-bin ${STATE.dndPick ? 'ready' : ''}" data-dbin="${k}:${ci}"><b style="font-size:11.5px;color:var(--acc)">${esc(c.l || c)}</b>${items.map((it, idx) => placed[idx] === ci ? `<span class="sort-chip">${esc(it.t || it[0] || it)}</span>` : '').join('')}</div>`).join('')}</div></div>`;
+    const placedCount = Object.keys(placed).length;
+    const correctCount = items.filter((it, idx) => placed[idx] === it.b).length;
+    return `<div class="ex-card">
+      <div class="ex-kicker">${esc(b.h || 'Sort exercise')}</div>
+      <div style="font-size:12.5px;color:var(--mute)">${b.intro || 'Tap an item, then tap a bucket below. Tap a placed item to move it back.'}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">${unplaced.map(x => `<button class="sort-chip ${STATE.dndPick === `${k}:${x.idx}` ? 'sel' : ''}" data-dpick="${k}:${x.idx}">${esc(x.it.t || x.it)}</button>`).join('') || `<span class="pill ok">All ${items.length} placed — tap Check answers!</span>`}</div>
+      <div class="sort-bins ${bins.length >= 3 ? 'bins-3' : ''}">
+        ${bins.map((c, ci) => `<div class="sort-bin ${STATE.dndPick ? 'ready' : ''}" data-dbin="${k}:${ci}">
+          <b style="font-size:11.5px;color:var(--acc)">${esc(c.l || c)}</b>
+          ${items.map((it, idx) => {
+            if (placed[idx] !== ci) return '';
+            const ok = it.b === ci;
+            const cls = checked ? (ok ? 'ok' : 'bad') : '';
+            return `<button class="sort-chip ${cls}" data-dunplace="${k}:${idx}">
+              <div>${esc(it.t || it)}${checked ? (ok ? ' ✓' : ' ×') : ' ×'}</div>
+              ${checked && it.why ? `<div class="sort-why">${esc(it.why)}</div>` : ''}
+            </button>`;
+          }).join('')}
+        </div>`).join('')}
+      </div>
+      ${checked ? `<div class="ex-fb ${correctCount === items.length ? 'ok' : (correctCount > 0 ? '' : 'bad')}"><b>${correctCount} of ${items.length} correct</b>${correctCount === items.length ? ' — great job!' : ' — check the explanations above, tap wrong items to move them, and check again.'}</div>` : ''}
+      <div class="dnd-actions">
+        <button class="btn-primary" data-dcheck="${k}" ${placedCount === 0 ? 'disabled style="opacity:0.45"' : ''}>Check answers</button>
+        <button class="btn-secondary" style="width:auto;padding:0 14px" data-dreset="${k}">Reset</button>
+      </div>
+    </div>`;
+  }
+  if (b.type === 'sort') {
+    const items = b.items || [];
+    const cats = b.cats || ['Met', 'Not met'];
+    const mapKey = `${lesson.id}:${k}`;
+    STATE.sortAns = STATE.sortAns || {};
+    const ans = (STATE.sortAns[mapKey] = STATE.sortAns[mapKey] || {});
+    const allDone = items.every((_, i) => ans[i] != null);
+    return `<div class="ex-card">
+      <div class="ex-kicker">${esc(b.h || 'Case file')}</div>
+      <div style="font-size:12.5px;color:var(--mute)">${b.intro || ''}</div>
+      <div class="stack" style="gap:8px">
+        ${items.map((it, i) => {
+          const pk = ans[i];
+          return `<div class="sort-item-card">
+            <div style="font-size:13px;font-weight:700">${esc(it.q)}</div>
+            <div class="sort-item-btns">
+              ${cats.map((c, ci) => `<button class="${pk == null ? '' : (ci === it.a ? 'ok' : (ci === pk ? 'bad' : ''))}" data-sorta="${k}:${i}:${ci}">${esc(c)}</button>`).join('')}
+            </div>
+            ${pk != null && it.why ? `<div class="ex-fb ${pk === it.a ? 'ok' : 'bad'}" style="padding:7px 9px">${esc(it.why)}</div>` : ''}
+          </div>`;
+        }).join('')}
+      </div>
+      ${allDone && b.verdict ? `<div class="aside-box" style="margin:0"><div class="aside-lbl">Verdict</div>${b.verdict}</div>` : ''}
+    </div>`;
   }
   if (b.type === 'balance') {
     const key = `${lesson.id}:${k}`;
@@ -1100,7 +1160,7 @@ function renderBlock(b, k, lesson) {
       : ratio >= 1
         ? { cls: '', txt: 'Borderline — document your judgement carefully.' }
         : { cls: 'ok', txt: 'Required — the risk justifies the cost, time, and effort.' };
-    return `<div class="ex-card">
+    return `<div class="ex-card" data-balcard="${key}">
       <div class="ex-kicker">${esc(b.h || 'Balance scale')}</div>
       <div style="font-size:12.5px;color:var(--mute)">${b.intro || ''}</div>
       <div class="tab-strip">${(b.presets || []).map((p, i) => `<button class="tab-chip" data-balp="${key}:${i}">${esc(p.label)}</button>`).join('')}</div>
@@ -1108,16 +1168,16 @@ function renderBlock(b, k, lesson) {
         <polygon points="164,142 196,142 180,86" fill="var(--mute)" opacity="0.55"/>
         <g class="bal-beam" style="transform:rotate(${tilt}deg)">
           <rect x="46" y="79" width="268" height="10" rx="5" fill="var(--ink)"/>
-          <circle cx="72" cy="60" r="${12 + st.risk * 1.4}" fill="var(--bad)" opacity="0.88"/>
+          <circle data-balrc cx="72" cy="60" r="${12 + st.risk * 1.4}" fill="var(--bad)" opacity="0.88"/>
           <text x="72" y="64" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">Risk</text>
-          <circle cx="288" cy="60" r="${12 + st.cost * 1.4}" fill="var(--acc)" opacity="0.88"/>
+          <circle data-balcc cx="288" cy="60" r="${12 + st.cost * 1.4}" fill="var(--acc)" opacity="0.88"/>
           <text x="288" y="64" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">Cost</text>
         </g>
         <circle cx="180" cy="84" r="7" fill="var(--page)" stroke="var(--ink)" stroke-width="3"/>
       </svg>
-      <label class="bal-slider-row"><div><span>Risk severity</span><span>${st.risk}/10</span></div><input type="range" min="1" max="10" value="${st.risk}" data-balr="${key}:risk" /></label>
-      <label class="bal-slider-row"><div><span>Cost, time &amp; trouble</span><span>${st.cost}/10</span></div><input type="range" min="1" max="10" value="${st.cost}" data-balr="${key}:cost" /></label>
-      <div class="ex-fb ${verdict.cls}"><b>${verdict.txt}</b>${st.note ? `<div style="margin-top:4px">${esc(st.note)}</div>` : ''}</div>
+      <label class="bal-slider-row"><div><span>Risk severity</span><span data-balrv>${st.risk}/10</span></div><input type="range" min="1" max="10" value="${st.risk}" data-balr="${key}:risk" /></label>
+      <label class="bal-slider-row"><div><span>Cost, time &amp; trouble</span><span data-balcv>${st.cost}/10</span></div><input type="range" min="1" max="10" value="${st.cost}" data-balr="${key}:cost" /></label>
+      <div data-balv class="ex-fb ${verdict.cls}"><b>${verdict.txt}</b>${st.note ? `<div style="margin-top:4px">${esc(st.note)}</div>` : ''}</div>
     </div>`;
   }
   if (b.type === 'costcalc') {
@@ -1127,7 +1187,7 @@ function renderBlock(b, k, lesson) {
     const v = (STATE.calcState[key] = STATE.calcState[key] || { ...defV });
     const days = +v.days || 0, insured = (+v.comp || 0) + (+v.dmg || 0);
     const uninsured = days * ((+v.wage || 0) + (+v.cover || 0) + (+v.prod || 0)) + (+v.hrs || 0) * (+v.rate || 0) + (+v.ex || 0) + (+v.fine || 0) + (+v.prem || 0);
-    return `<div class="ex-card">
+    return `<div class="ex-card" data-calccard="${key}">
       <div class="ex-kicker">${esc(b.h || 'Cost calculator')}</div>
       <div style="font-size:12.5px;color:var(--mute)">${b.intro || ''}</div>
       <div class="tab-strip">${(b.presets || []).map((p, i) => `<button class="tab-chip" data-calcp="${key}:${i}">${esc(p.label)}</button>`).join('')}</div>
@@ -1135,8 +1195,8 @@ function renderBlock(b, k, lesson) {
         ${(b.fields || []).map(f => `<label class="field-lbl" style="font-size:11px">${esc(f.label)}<input class="field-input" style="padding:7px 9px;font-size:13px" type="number" inputmode="decimal" value="${+v[f.id] || 0}" data-calcf="${key}:${f.id}" /></label>`).join('')}
       </div>
       <div class="calc-out">
-        <div><b style="color:var(--bad)">£${Math.round(uninsured).toLocaleString()}</b><span>Hidden / uninsured cost</span></div>
-        <div><b>£${Math.round(insured).toLocaleString()}</b><span>Insured claim cost</span></div>
+        <div><b data-calc-u style="color:var(--bad)">£${Math.round(uninsured).toLocaleString()}</b><span>Hidden / uninsured cost</span></div>
+        <div><b data-calc-i>£${Math.round(insured).toLocaleString()}</b><span>Insured claim cost</span></div>
       </div>
     </div>`;
   }
@@ -1359,19 +1419,80 @@ function renderProfile() {
   </div>`;
 }
 
+async function jumpToTerm(chId, queryTerm, glossObj) {
+  const targetId = chId || L[0]?.id || 'd1';
+  const lesson = await loadLesson(targetId);
+  const pages = splitPages(lesson);
+  const q = (queryTerm || '').trim().toLowerCase();
+  let foundPg = 0;
+  for (let pi = 0; pi < pages.length; pi++) {
+    const txt = pages[pi].map(k => JSON.stringify(lesson.blocks[k] || '')).join(' ').toLowerCase();
+    if (q && txt.includes(q)) { foundPg = pi; break; }
+  }
+  await openLesson(targetId, foundPg, false);
+  setTimeout(() => {
+    STATE.skipScrollClose = true;
+    const clearGuard = () => setTimeout(() => { STATE.skipScrollClose = false; }, 450);
+    const df = $$('.reader-body dfn').find(el => el.textContent.toLowerCase().includes(q) || (el.dataset.d || '').toLowerCase().includes(q));
+    if (df) {
+      df.scrollIntoView({ behavior: 'auto', block: 'center' });
+      requestAnimationFrame(() => { openTermPop(df); clearGuard(); });
+      return;
+    }
+    const para = $$('.reader-body [data-x]').find(el => el.textContent.toLowerCase().includes(q));
+    if (para) {
+      para.scrollIntoView({ behavior: 'auto', block: 'center' });
+      requestAnimationFrame(() => {
+        const pre = lesson.explain?.[para.dataset.x];
+        if (pre) {
+          const r = document.createRange();
+          r.selectNodeContents(para);
+          openExplainPop(para, { txt: para.textContent.trim(), range: r }, pre, 'e');
+        } else if (glossObj) {
+          openTermPop(Object.assign(para.cloneNode(), { dataset: { d: glossObj.d }, textContent: glossObj.t }));
+        }
+        clearGuard();
+      });
+    } else {
+      clearGuard();
+    }
+  }, 180);
+}
+
 function renderSearch(q) {
   const term = (q || '').trim().toLowerCase();
   const box = $('#searchResults');
   const rows = [];
   L.forEach(l => rows.push({ type: 'Chapter', title: `${l.topic} ${l.topicTitle}`, sub: l.dek || l.title, go: () => openLesson(l.id, 0) }));
-  (STATE.refs?.gloss || []).forEach(g => rows.push({ type: 'Glossary', title: g.t, sub: g.d, go: () => toast(`${g.t}: ${g.d.slice(0, 70)}`) }));
+  (STATE.refs?.gloss || []).forEach(g => rows.push({
+    type: 'Glossary',
+    title: g.t,
+    sub: g.d,
+    go: () => jumpToTerm(g.ch || 'd1', g.t, g),
+  }));
+  if (term && STATE.searchIndex && typeof STATE.searchIndex === 'object') {
+    Object.entries(STATE.searchIndex).forEach(([cid, entries]) => {
+      if (!Array.isArray(entries)) return;
+      entries.forEach(e => {
+        const hay = `${e.t || ''} ${e.d || ''} ${e.k || ''}`.toLowerCase();
+        if (hay.includes(term)) {
+          rows.push({
+            type: e.k?.includes('Section') ? 'Section' : 'In text',
+            title: e.t || e.k || cid,
+            sub: (e.d || '').slice(0, 120),
+            go: () => jumpToTerm(cid, term),
+          });
+        }
+      });
+    });
+  }
   const hits = term ? rows.filter(r => (r.title + ' ' + r.sub).toLowerCase().includes(term)).slice(0, 24) : rows.slice(0, 14);
-  box.innerHTML = hits.map((h, i) => `<button data-sr="${i}" class="course-card" style="padding:11px 12px"><div class="course-body"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span class="course-title" style="font-size:13px">${esc(h.title)}</span><span class="pill live" style="flex:none">${h.type}</span></div><p class="course-desc" style="margin-bottom:0">${esc(h.sub)}</p></div></button>`).join('') || `<div style="text-align:center;padding:30px 0;font-size:13px;color:var(--mute)">No matches</div>`;
+  box.innerHTML = hits.map((h, i) => `<button data-sr="${i}" class="course-card" style="padding:11px 12px"><div class="course-body"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span class="course-title" style="font-size:13px">${esc(h.title)}</span><span class="pill live" style="flex:none">${esc(h.type)}</span></div><p class="course-desc" style="margin-bottom:0">${esc(h.sub)}</p></div></button>`).join('') || `<div style="text-align:center;padding:30px 0;font-size:13px;color:var(--mute)">No matches</div>`;
   $$('[data-sr]').forEach(btn => btn.addEventListener('click', () => { closeSheet('searchSheet'); hits[Number(btn.dataset.sr)].go(); }));
 }
 
 /* ---------- Navigation & Event Binding ---------- */
-async function openLesson(id, pageIdx = 0, autoPlayTutor = false) {
+async function openLesson(id, pageIdx = 0, autoPlayTutor = false, dir = 'fade') {
   STATE.lessonId = id;
   const lesson = await loadLesson(id);
   STATE.pages = splitPages(lesson);
@@ -1381,7 +1502,7 @@ async function openLesson(id, pageIdx = 0, autoPlayTutor = false) {
   writeJSON('e360pos', STATE.pos);
   markStudiedToday();
   document.body.classList.remove('hide-chrome');
-  render();
+  render(false, dir);
   if (autoPlayTutor) playPage(STATE.pageIdx, 0, false);
   else if (AU.on) stopTutor();
   pushProgress(false);
@@ -1425,22 +1546,24 @@ function bindEvents() {
 
   $$('[data-btab]').forEach(b => b.addEventListener('click', () => {
     const parts = b.dataset.btab.split(':'), idx = Number(parts.pop());
-    STATE.tabsActive[parts.join(':')] = idx; render();
+    STATE.tabsActive[parts.join(':')] = idx; render(true);
   }));
   $$('[data-think]').forEach(b => b.addEventListener('click', () => {
-    STATE.thinkOpen[b.dataset.think] = !STATE.thinkOpen[b.dataset.think]; render();
+    STATE.thinkOpen[b.dataset.think] = !STATE.thinkOpen[b.dataset.think]; render(true);
   }));
   $$('[data-quiz]').forEach(b => b.addEventListener('click', () => {
     const parts = b.dataset.quiz.split(':'), oi = Number(parts.pop()), key = parts.join(':');
     STATE.quizAnswers[key] = oi;
     const lesson = STATE.lessonsCache[STATE.lessonId];
     const [, bk, qi] = key.split(':');
-    const correct = lesson?.blocks?.[Number(bk)]?.qs?.[Number(qi)]?.a === oi;
-    if (AU.on && AU.state === 'turn') playFeedback(correct ? 'ok1' : 'no');
-    render();
+    const qObj = lesson?.blocks?.[Number(bk)]?.qs?.[Number(qi)];
+    const correct = qObj?.a === oi;
+    playFeedback(correct ? pickOkFeedback() : 'no');
+    // Update only this quiz card in place — ZERO scroll jump to top!
+    render(true);
   }));
   $$('[data-dpick]').forEach(b => b.addEventListener('click', () => {
-    STATE.dndPick = STATE.dndPick === b.dataset.dpick ? null : b.dataset.dpick; render();
+    STATE.dndPick = STATE.dndPick === b.dataset.dpick ? null : b.dataset.dpick; render(true);
   }));
   $$('[data-dbin]').forEach(b => b.addEventListener('click', () => {
     if (!STATE.dndPick) return;
@@ -1450,17 +1573,86 @@ function bindEvents() {
     const mapKey = `${STATE.lessonId}:${bk}`;
     STATE.dndPlaced[mapKey] = STATE.dndPlaced[mapKey] || {};
     STATE.dndPlaced[mapKey][Number(pi)] = Number(ci);
+    STATE.dndChecked = STATE.dndChecked || {};
+    STATE.dndChecked[mapKey] = false;
     STATE.dndPick = null;
-    render();
+    render(true);
   }));
-  // Balance scale
+  $$('[data-dunplace]').forEach(b => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const [bk, pi] = b.dataset.dunplace.split(':');
+    const mapKey = `${STATE.lessonId}:${bk}`;
+    if (STATE.dndPlaced[mapKey]) delete STATE.dndPlaced[mapKey][Number(pi)];
+    if (STATE.dndChecked) STATE.dndChecked[mapKey] = false;
+    render(true);
+  }));
+  $$('[data-dcheck]').forEach(b => b.addEventListener('click', () => {
+    const bk = Number(b.dataset.dcheck);
+    const mapKey = `${STATE.lessonId}:${bk}`;
+    STATE.dndChecked = STATE.dndChecked || {};
+    STATE.dndChecked[mapKey] = true;
+    const block = STATE.lessonsCache[STATE.lessonId]?.blocks?.[bk];
+    const items = block?.items || [];
+    const placed = STATE.dndPlaced[mapKey] || {};
+    const ok = items.filter((it, idx) => placed[idx] === it.b).length;
+    if (ok === items.length) playFeedback(pickOkFeedback());
+    else if (ok > 0) playFeedback('part');
+    else playFeedback('no');
+    render(true);
+  }));
+  $$('[data-dreset]').forEach(b => b.addEventListener('click', () => {
+    const mapKey = `${STATE.lessonId}:${b.dataset.dreset}`;
+    STATE.dndPlaced[mapKey] = {};
+    if (STATE.dndChecked) STATE.dndChecked[mapKey] = false;
+    STATE.dndPick = null;
+    render(true);
+  }));
+  $$('[data-sorta]').forEach(b => b.addEventListener('click', () => {
+    const [bk, ii, ci] = b.dataset.sorta.split(':').map(Number);
+    const mapKey = `${STATE.lessonId}:${bk}`;
+    STATE.sortAns = STATE.sortAns || {};
+    STATE.sortAns[mapKey] = STATE.sortAns[mapKey] || {};
+    STATE.sortAns[mapKey][ii] = ci;
+    const item = STATE.lessonsCache[STATE.lessonId]?.blocks?.[bk]?.items?.[ii];
+    if (item) playFeedback(ci === item.a ? pickOkFeedback() : 'no');
+    render(true);
+  }));
+  // Balance scale (100% smooth in-place DOM update — ZERO glitching mid-drag!)
+  const syncBalanceCard = (key) => {
+    const card = $(`[data-balcard="${key}"]`);
+    const st = STATE.balState?.[key];
+    if (!card || !st) return;
+    const tilt = Math.max(-14, Math.min(14, (st.cost - st.risk) * 2.5));
+    const ratio = st.cost - st.risk;
+    const beam = card.querySelector('.bal-beam');
+    if (beam) beam.style.transform = `rotate(${tilt}deg)`;
+    card.querySelector('[data-balrc]')?.setAttribute('r', String(12 + st.risk * 1.4));
+    card.querySelector('[data-balcc]')?.setAttribute('r', String(12 + st.cost * 1.4));
+    const rv = card.querySelector('[data-balrv]'); if (rv) rv.textContent = `${st.risk}/10`;
+    const cv = card.querySelector('[data-balcv]'); if (cv) cv.textContent = `${st.cost}/10`;
+    const vb = card.querySelector('[data-balv]');
+    if (vb) {
+      const verdict = ratio >= 4
+        ? { cls: 'bad', txt: 'Grossly disproportionate — the cost clearly outweighs the risk.' }
+        : ratio >= 1
+          ? { cls: '', txt: 'Borderline — document your judgement carefully.' }
+          : { cls: 'ok', txt: 'Required — the risk justifies the cost, time, and effort.' };
+      vb.className = `ex-fb ${verdict.cls}`;
+      vb.innerHTML = `<b>${verdict.txt}</b>${st.note ? `<div style="margin-top:4px">${esc(st.note)}</div>` : ''}`;
+    }
+  };
   $$('[data-balp]').forEach(b => b.addEventListener('click', () => {
     const parts = b.dataset.balp.split(':'), pi = Number(parts.pop()), key = parts.join(':');
     const bk = Number(key.split(':')[1]);
     const p = STATE.lessonsCache[STATE.lessonId]?.blocks?.[bk]?.presets?.[pi];
     if (!p) return;
     STATE.balState[key] = { risk: p.risk, cost: p.cost, note: p.note || '' };
-    render();
+    const card = $(`[data-balcard="${key}"]`);
+    if (card) {
+      const ri = card.querySelector(`[data-balr="${key}:risk"]`); if (ri) ri.value = p.risk;
+      const ci = card.querySelector(`[data-balr="${key}:cost"]`); if (ci) ci.value = p.cost;
+    }
+    syncBalanceCard(key);
   }));
   $$('[data-balr]').forEach(inp => inp.addEventListener('input', () => {
     const parts = inp.dataset.balr.split(':'), field = parts.pop(), key = parts.join(':');
@@ -1468,48 +1660,58 @@ function bindEvents() {
     STATE.balState[key] = STATE.balState[key] || { risk: 5, cost: 5, note: '' };
     STATE.balState[key][field] = Number(inp.value);
     STATE.balState[key].note = '';
-    const keepScroll = $('#screen').scrollTop;
-    render();
-    $('#screen').scrollTop = keepScroll;
+    syncBalanceCard(key);
   }));
-  // Cost calculator
+  // Cost calculator (smooth in-place updates — keeps focus while typing!)
+  const syncCalcCard = (key) => {
+    const card = $(`[data-calccard="${key}"]`);
+    const v = STATE.calcState?.[key];
+    if (!card || !v) return;
+    const days = +v.days || 0, insured = (+v.comp || 0) + (+v.dmg || 0);
+    const uninsured = days * ((+v.wage || 0) + (+v.cover || 0) + (+v.prod || 0)) + (+v.hrs || 0) * (+v.rate || 0) + (+v.ex || 0) + (+v.fine || 0) + (+v.prem || 0);
+    const uEl = card.querySelector('[data-calc-u]'); if (uEl) uEl.textContent = `£${Math.round(uninsured).toLocaleString()}`;
+    const iEl = card.querySelector('[data-calc-i]'); if (iEl) iEl.textContent = `£${Math.round(insured).toLocaleString()}`;
+  };
   $$('[data-calcp]').forEach(b => b.addEventListener('click', () => {
     const parts = b.dataset.calcp.split(':'), pi = Number(parts.pop()), key = parts.join(':');
     const bk = Number(key.split(':')[1]);
     const p = STATE.lessonsCache[STATE.lessonId]?.blocks?.[bk]?.presets?.[pi];
     if (!p) return;
     STATE.calcState[key] = { ...p.v };
-    render();
+    const card = $(`[data-calccard="${key}"]`);
+    if (card) Object.entries(p.v).forEach(([fid, val]) => {
+      const inp = card.querySelector(`[data-calcf="${key}:${fid}"]`);
+      if (inp) inp.value = val;
+    });
+    syncCalcCard(key);
   }));
-  $$('[data-calcf]').forEach(inp => inp.addEventListener('change', () => {
+  $$('[data-calcf]').forEach(inp => inp.addEventListener('input', () => {
     const parts = inp.dataset.calcf.split(':'), fid = parts.pop(), key = parts.join(':');
     STATE.calcState[key][fid] = Math.max(0, Number(inp.value) || 0);
-    const keepScroll = $('#screen').scrollTop;
-    render();
-    $('#screen').scrollTop = keepScroll;
+    syncCalcCard(key);
   }));
   // Hotspot
   $$('[data-hs]').forEach(b => b.addEventListener('click', () => {
     const parts = b.dataset.hs.split(':'), si = Number(parts.pop()), key = parts.join(':');
     STATE.hsState[key].sel = si;
-    const keepScroll = $('#screen').scrollTop;
-    render();
-    $('#screen').scrollTop = keepScroll;
+    render(true);
   }));
   $$('[data-hsa]').forEach(b => b.addEventListener('click', () => {
     const parts = b.dataset.hsa.split(':'), ci = Number(parts.pop()), si = Number(parts.pop()), key = parts.join(':');
+    const bk = Number(key.split(':')[1]);
     STATE.hsState[key].ans[si] = ci;
-    const keepScroll = $('#screen').scrollTop;
-    render();
-    $('#screen').scrollTop = keepScroll;
+    const spot = STATE.lessonsCache[STATE.lessonId]?.blocks?.[bk]?.spots?.[si];
+    if (spot) playFeedback(ci === spot.a ? pickOkFeedback() : 'no');
+    render(true);
   }));
   // Scenario
   $$('[data-scn]').forEach(b => b.addEventListener('click', () => {
     const parts = b.dataset.scn.split(':'), oi = Number(parts.pop()), si = Number(parts.pop()), key = parts.join(':');
+    const bk = Number(key.split(':')[1]);
     STATE.scnState[key].picks[si] = oi;
-    const keepScroll = $('#screen').scrollTop;
-    render();
-    $('#screen').scrollTop = keepScroll;
+    const opt = STATE.lessonsCache[STATE.lessonId]?.blocks?.[bk]?.steps?.[si]?.opts?.[oi];
+    if (opt) playFeedback(opt.good ? pickOkFeedback() : 'no');
+    render(true);
   }));
   // Study question & reflection drafts
   $$('[data-eqdraft]').forEach(t => t.addEventListener('input', () => writeJSON(`e360eq-${t.dataset.eqdraft}`, t.value)));
@@ -1527,14 +1729,14 @@ function bindEvents() {
 
   // Exam
   $$('[data-case]').forEach(b => b.addEventListener('click', () => openExam(b.dataset.case)));
-  $$('[data-doc]').forEach(b => b.addEventListener('click', () => { const i = Number(b.dataset.doc); STATE.caseOpenDoc = STATE.caseOpenDoc === i ? -1 : i; render(); }));
+  $$('[data-doc]').forEach(b => b.addEventListener('click', () => { const i = Number(b.dataset.doc); STATE.caseOpenDoc = STATE.caseOpenDoc === i ? -1 : i; render(true); }));
   $('#caseAnswer')?.addEventListener('input', (e) => {
     const q = STATE.lessonsCache[STATE.caseId]?.case?.qs?.[0]; if (!q) return;
     STATE.cs[STATE.caseId][q.id].a = e.target.value; writeJSON('e360case', STATE.cs);
   });
   $('#toggleRevealBtn')?.addEventListener('click', () => {
     const q = STATE.lessonsCache[STATE.caseId]?.case?.qs?.[0]; if (!q) return;
-    STATE.cs[STATE.caseId][q.id].reveal = !STATE.cs[STATE.caseId][q.id].reveal; writeJSON('e360case', STATE.cs); render();
+    STATE.cs[STATE.caseId][q.id].reveal = !STATE.cs[STATE.caseId][q.id].reveal; writeJSON('e360case', STATE.cs); render(true);
   });
   $('#aiMarkBtn')?.addEventListener('click', async () => {
     const q = STATE.lessonsCache[STATE.caseId]?.case?.qs?.[0]; if (!q) return;
@@ -1596,7 +1798,7 @@ function bindEvents() {
   $('#openSettingsProfileBtn')?.addEventListener('click', () => openSheet('settingsSheet'));
 }
 
-function render(keepScroll = false) {
+function render(keepScroll = false, dir = 'fade') {
   clearExplainPop();
   const el = $('#screen');
   const prevTop = keepScroll ? el.scrollTop : 0;
@@ -1609,10 +1811,11 @@ function render(keepScroll = false) {
   if (!keepScroll) {
     el.scrollTop = 0;
     const first = el.firstElementChild;
-    if (first) {
-      first.classList.remove('screen-anim');
+    const cls = dir === 'next' ? 'anim-next' : (dir === 'prev' ? 'anim-prev' : 'anim-fade');
+    if (first && dir !== 'none') {
+      first.classList.remove('anim-fade', 'anim-next', 'anim-prev');
       void first.offsetWidth;
-      first.classList.add('screen-anim');
+      first.classList.add(cls);
     }
   } else {
     el.scrollTop = prevTop;
@@ -1625,7 +1828,7 @@ function render(keepScroll = false) {
 let lastScrollY = 0;
 $('#screen').addEventListener('scroll', () => {
   if (STATE.screen !== 'reader') return;
-  if ($('.xw')) clearExplainPop();
+  if ($('.xw') && !STATE.skipScrollClose) clearExplainPop();
   const y = $('#screen').scrollTop;
   const delta = y - lastScrollY;
   if (Math.abs(delta) > 8) {
@@ -1651,9 +1854,9 @@ $$('[data-close]').forEach(b => b.addEventListener('click', () => closeSheet(b.d
 $$('.sheet-backdrop').forEach(bd => bd.addEventListener('click', (e) => { if (e.target === bd) bd.classList.remove('open'); }));
 $('#boardCloseBtn').addEventListener('click', () => { AU.boardHidden = true; hideBoard(); toast('Slides hidden. Expand player to show again.'); });
 
-$('#prevPgBtn').addEventListener('click', () => { if (STATE.pageIdx > 0) openLesson(STATE.lessonId, STATE.pageIdx - 1, AU.on && AU.state === 'playing'); });
+$('#prevPgBtn').addEventListener('click', () => { if (STATE.pageIdx > 0) openLesson(STATE.lessonId, STATE.pageIdx - 1, AU.on && AU.state === 'playing', 'prev'); });
 $('#nextPgBtn').addEventListener('click', () => {
-  if (STATE.pageIdx < STATE.pages.length - 1) openLesson(STATE.lessonId, STATE.pageIdx + 1, AU.on && AU.state === 'playing');
+  if (STATE.pageIdx < STATE.pages.length - 1) openLesson(STATE.lessonId, STATE.pageIdx + 1, AU.on && AU.state === 'playing', 'next');
   else { STATE.done[STATE.lessonId] = { t: Date.now() }; writeJSON('e360done', STATE.done); pushProgress(true); toast('Chapter completed ✓'); STATE.screen = 'home'; render(); }
 });
 
@@ -1776,18 +1979,20 @@ document.addEventListener('click', (e) => {
   if ($('.xw') && !e.target.closest('.xw, .xbar, [data-x], dfn')) clearExplainPop();
 });
 
-/* Welcome Auth Gate */
+/* Welcome Auth Gate with smooth sliding pill & collapsible Name field */
 $('#gateTabUp').addEventListener('click', () => {
   STATE.gateMode = 'up';
+  $('#gateSeg')?.setAttribute('data-pos', '0');
   $('#gateTabUp').classList.add('active'); $('#gateTabIn').classList.remove('active');
-  $('#gateNameWrap').classList.remove('hidden');
+  $('#gateNameWrap').classList.remove('is-collapsed');
   $('#gateSubmitBtn').textContent = 'Create free account';
   $('#gateMsg').textContent = '';
 });
 $('#gateTabIn').addEventListener('click', () => {
   STATE.gateMode = 'in';
+  $('#gateSeg')?.setAttribute('data-pos', '1');
   $('#gateTabIn').classList.add('active'); $('#gateTabUp').classList.remove('active');
-  $('#gateNameWrap').classList.add('hidden');
+  $('#gateNameWrap').classList.add('is-collapsed');
   $('#gateSubmitBtn').textContent = 'Sign in';
   $('#gateMsg').textContent = '';
 });

@@ -727,3 +727,156 @@ button:active { transform: scale(0.97); transition: transform 0.08s ease; }
 .hs-pin.ok { background: var(--ok); }
 .hs-pin.bad { background: var(--bad); }
 .hs-pin.active { transform: translate(-50%, -50%) scale(1.2); box-shadow: 0 0 0 4px rgba(25,52,207,0.28); }
+
+/* ---------- Refined Motion System & Auth Gate Polish ---------- */
+:root { --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-spring: cubic-bezier(0.22, 1, 0.36, 1); }
+
+/* Calm, high-craft directional navigation transitions */
+@keyframes tabFadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes pageSlideNext {
+  from { opacity: 0; transform: translateX(22px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+@keyframes pageSlidePrev {
+  from { opacity: 0; transform: translateX(-22px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+.anim-fade { animation: tabFadeIn 0.24s var(--ease-out) both; }
+.anim-next { animation: pageSlideNext 0.26s var(--ease-out) both; }
+.anim-prev { animation: pageSlidePrev 0.26s var(--ease-out) both; }
+
+/* Premium button press without clumsy layout jitter */
+button { transition: background-color 0.16s ease, color 0.16s ease, opacity 0.16s ease, transform 0.12s var(--ease-out); }
+button:active { transform: scale(0.975); }
+
+/* Polished Auth Gate with ambient halo, staggered entrance & sliding toggle */
+.auth-gate {
+  overflow: hidden;
+  transition: opacity 0.34s var(--ease-out), visibility 0.34s ease;
+  opacity: 1;
+  visibility: visible;
+}
+.auth-gate.hidden {
+  display: flex !important;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.auth-ambient {
+  position: fixed;
+  inset: -20% -20% auto -20%;
+  height: 62%;
+  background: radial-gradient(ellipse at 50% 0%, rgba(25, 52, 207, 0.18), rgba(25, 52, 207, 0) 70%);
+  pointer-events: none;
+  z-index: 0;
+}
+:root[data-theme="dark"] .auth-ambient {
+  background: radial-gradient(ellipse at 50% 0%, rgba(72, 108, 255, 0.22), rgba(25, 52, 207, 0) 70%);
+}
+.auth-gate-inner { position: relative; z-index: 1; }
+@keyframes gateRise {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.auth-gate:not(.hidden) .auth-stagger {
+  animation: gateRise 0.48s var(--ease-out) both;
+  animation-delay: calc(var(--st, 0) * 65ms);
+}
+.auth-gate.hidden .auth-gate-inner {
+  transform: translateY(10px) scale(0.985);
+  transition: transform 0.28s var(--ease-out);
+}
+.auth-form { display: flex; flex-direction: column; gap: 10px; }
+.auth-submit { margin-top: 4px; box-shadow: 0 8px 20px rgba(25, 52, 207, 0.24); }
+
+/* Sliding pill segmented control */
+.seg-slide {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  border-radius: 13px;
+  background: var(--soft);
+  margin-bottom: 14px;
+}
+.seg-slide .seg-thumb {
+  position: absolute;
+  top: 4px; bottom: 4px; left: 4px;
+  width: calc(50% - 4px);
+  border-radius: 10px;
+  background: var(--page);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  transform: translateX(0%);
+  transition: transform 0.28s var(--ease-out);
+}
+.seg-slide[data-pos="1"] .seg-thumb { transform: translateX(100%); }
+.seg-slide button {
+  position: relative; z-index: 1;
+  border: 0; background: none; padding: 8px 6px;
+  font-size: 13px; font-weight: 600; color: var(--mute);
+  transition: color 0.22s ease;
+}
+.seg-slide button.active { color: var(--ink); }
+
+/* Smooth collapsible Name field */
+.field-collapse {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows 0.28s var(--ease-out), opacity 0.2s ease, margin 0.28s var(--ease-out);
+}
+.field-collapse > div { overflow: hidden; }
+.field-collapse.is-collapsed {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  margin-bottom: -10px;
+}
+
+/* Native-feeling range slider (zero jitter!) */
+.bal-slider-row input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--soft);
+  outline: none;
+  margin: 6px 0 4px;
+}
+.bal-slider-row input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px; height: 22px;
+  border-radius: 999px;
+  background: var(--brand);
+  border: 3px solid #fff;
+  box-shadow: 0 2px 8px rgba(25, 52, 207, 0.35);
+}
+.bal-beam { transition: none; }
+
+/* Upgraded DND (supports 2 or 3 bins cleanly!) + Check/Reset + graded feedback */
+.sort-bins.bins-3 { grid-template-columns: 1fr; }
+.sort-chip.ok { background: var(--okbg); border-color: var(--ok); color: var(--ok); font-weight: 600; }
+.sort-chip.bad { background: var(--badbg); border-color: var(--bad); color: var(--bad); font-weight: 600; }
+.sort-why { font-size: 11px; line-height: 1.38; margin-top: 2px; opacity: 0.92; font-weight: 400; }
+.dnd-actions { display: flex; gap: 8px; margin-top: 2px; }
+.sort-item-card {
+  padding: 10px 11px; border-radius: 12px;
+  background: var(--paper); border: 1px solid var(--rule);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.sort-item-btns { display: flex; gap: 6px; }
+.sort-item-btns button {
+  flex: 1; padding: 8px; border-radius: 9px;
+  border: 1px solid var(--rule); background: var(--page);
+  font-size: 12.5px; font-weight: 600;
+}
+.sort-item-btns button.ok { background: var(--okbg); border-color: var(--ok); color: var(--ok); }
+.sort-item-btns button.bad { background: var(--badbg); border-color: var(--bad); color: var(--bad); }
+
+/* Bottom sheet & pop-up smoother spring */
+.sheet-panel { transition: transform 0.32s var(--ease-out) !important; }
+.full-player { transition: transform 0.34s var(--ease-out), opacity 0.22s ease !important; }
+.pg-dock { transition: transform 0.3s var(--ease-out), opacity 0.2s ease !important; }

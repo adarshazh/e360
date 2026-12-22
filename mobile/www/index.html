@@ -128,33 +128,39 @@
 
   <!-- Welcome / Sign-In / Sign-Up Gate -->
   <div id="authGate" class="auth-gate hidden" role="dialog" aria-modal="true" aria-label="Sign in to Exxplainer 360">
+    <div class="auth-ambient" aria-hidden="true"></div>
     <div class="auth-gate-inner">
       <div class="auth-hero">
-        <div class="auth-logo"><img src="logo-mark.png" alt="Exxplainer 360" /></div>
-        <h1 class="serif">Exxplainer 360</h1>
-        <p>Complex topics, simply explained. Interactive courses, audio tutor, and practice.</p>
+        <div class="auth-logo auth-stagger" style="--st:0"><img src="logo-mark.png" alt="Exxplainer 360" /></div>
+        <h1 class="serif auth-stagger" style="--st:1">Exxplainer 360</h1>
+        <p class="auth-stagger" style="--st:2">Complex topics, simply explained.<br />Interactive courses, tutor audio &amp; practice.</p>
       </div>
-      <div class="auth-card">
-        <div class="seg seg-2" style="margin-bottom:14px">
-          <button id="gateTabUp" class="active" type="button">Sign up</button>
-          <button id="gateTabIn" type="button">Sign in</button>
+      <div class="auth-card auth-stagger" style="--st:3">
+        <div class="seg-slide" id="gateSeg" data-pos="0" role="tablist">
+          <span class="seg-thumb" aria-hidden="true"></span>
+          <button id="gateTabUp" class="active" type="button" role="tab">Sign up</button>
+          <button id="gateTabIn" type="button" role="tab">Sign in</button>
         </div>
-        <form id="gateForm" class="stack" style="gap:10px">
-          <label class="field-lbl" id="gateNameWrap">Name
-            <input class="field-input" type="text" name="name" autocomplete="name" placeholder="Your name" />
-          </label>
+        <form id="gateForm" class="auth-form">
+          <div id="gateNameWrap" class="field-collapse">
+            <div>
+              <label class="field-lbl" style="padding-bottom:10px">Name
+                <input class="field-input" type="text" name="name" autocomplete="name" placeholder="Your name" />
+              </label>
+            </div>
+          </div>
           <label class="field-lbl">Email
             <input class="field-input" type="email" name="em" autocomplete="email" required placeholder="you@example.com" />
           </label>
           <label class="field-lbl">Password
             <input class="field-input" type="password" name="pw" autocomplete="new-password" minlength="8" required placeholder="At least 8 characters" />
           </label>
-          <button class="btn-primary" id="gateSubmitBtn" type="submit">Create free account</button>
+          <button class="btn-primary auth-submit" id="gateSubmitBtn" type="submit">Create free account</button>
           <div id="gateMsg" class="auth-msg" role="status"></div>
         </form>
         <div class="auth-links">
           <button id="gateMagicBtn" type="button">Send a magic sign-in link</button>
-          <button id="gateGuestBtn" type="button" class="guest-link">Continue as guest</button>
+          <button id="gateGuestBtn" type="button" class="guest-link">Continue as guest →</button>
         </div>
       </div>
     </div>
