@@ -105,6 +105,53 @@ function showExplain(badge, title, bodyHtml) {
   openSheet('explainSheet');
 }
 
+const EXPLAIN_LABELS = { e: 'EXAMPLE', s: 'IN PLAIN WORDS', w: 'WHY IT MATTERS' };
+const EXPLAIN_ICONS = {
+  e: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2v.3h6v-.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z"/></svg>',
+  s: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></svg>',
+  w: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>',
+};
+
+function clearExplainPop() {
+  $$('.x-hl').forEach(n => n.classList.remove('x-hl'));
+  $$('.xpl-pop').forEach(n => n.remove());
+  const bar = $('#xbarFloat');
+  if (bar) bar.remove();
+}
+
+function openExplainPop(el, ex, mode) {
+  clearExplainPop();
+  el.classList.add('x-hl');
+  const m = (ex && ex[mode]) ? mode : (ex.e ? 'e' : (ex.s ? 's' : 'w'));
+  const text = (ex && ex[m]) || '';
+
+  const pop = document.createElement('div');
+  pop.className = 'xpl-pop';
+  pop.innerHTML = `<div class="xpl-pop-hd"><span class="xpl-kind">${EXPLAIN_LABELS[m]}</span><button class="xpl-x" aria-label="Close">×</button></div><p class="xpl-note">${esc(text)}</p><div class="xpl-lab">e360 author notes</div>`;
+  pop.querySelector('.xpl-x').addEventListener('click', (ev) => { ev.stopPropagation(); clearExplainPop(); });
+  el.parentNode.insertBefore(pop, el);
+
+  const bar = document.createElement('div');
+  bar.id = 'xbarFloat';
+  bar.className = 'xbar-float';
+  bar.innerHTML = ['e', 's', 'w'].filter(k => ex && ex[k]).map(k =>
+    `<button class="xbar-btn ${k === m ? 'active' : ''}" data-xm="${k}" aria-label="${EXPLAIN_LABELS[k]}">${EXPLAIN_ICONS[k]}</button>`
+  ).join('') + `<button class="xbar-tu" data-xm="tu"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg><span>Explain this section</span></button>`;
+  bar.querySelectorAll('[data-xm]').forEach(btn => btn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const xm = btn.dataset.xm;
+    if (xm === 'tu') {
+      clearExplainPop();
+      const lesson = STATE.lessonsCache[STATE.lessonId];
+      if (lesson) loadPageAudio(lesson, STATE.pageIdx, true);
+    } else {
+      openExplainPop(el, ex, xm);
+    }
+  }));
+  document.body.appendChild(bar);
+  pop.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
 function fmtTime(sec) {
   sec = Math.max(0, Math.floor(sec || 0));
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
@@ -327,10 +374,53 @@ function updateAudioUI() {
   const showPlayer = (STATE.screen === 'reader' && !!STATE.audioSrc) || STATE.audioPlaying;
   $('#miniPlayer').classList.toggle('hidden', !showPlayer);
 }
+function clearTutorCard() {
+  $$('.tutor-hl').forEach(el => el.classList.remove('tutor-hl'));
+  const card = $('#tutorSlideCard');
+  if (card) card.remove();
+}
+function syncTutorCue() {
+  if (STATE.screen !== 'reader' || !STATE.audioPlaying) return;
+  const lesson = STATE.lessonsCache[STATE.lessonId];
+  const def = lesson?.audio?.def;
+  const pg = def && lesson?.audio?.voices?.[def]?.pages?.[STATE.pageIdx];
+  const cues = pg?.c;
+  const tutorArr = lesson?.tutor;
+  if (!Array.isArray(cues) || !Array.isArray(tutorArr) || !cues.length) return;
+  let ci = 0;
+  for (let i = 0; i < cues.length; i++) {
+    if (STATE.audioTime >= cues[i]) ci = i;
+    else break;
+  }
+  const cue = tutorArr[ci] || tutorArr[0];
+  if (!cue) return;
+  // Highlight linked paragraph in green if present
+  $$('.tutor-hl').forEach(el => el.classList.remove('tutor-hl'));
+  if (cue.x) {
+    const target = $(`[data-x="${cue.x}"]`);
+    if (target) target.classList.add('tutor-hl');
+  }
+  // Show/update sticky tutor caption/slide card at top of reader
+  const body = $('.reader-body');
+  if (body && cue.t) {
+    let card = $('#tutorSlideCard');
+    if (!card) {
+      card = document.createElement('div');
+      card.id = 'tutorSlideCard';
+      card.className = 'tutor-slide-card';
+      body.prepend(card);
+    }
+    card.innerHTML = `<div class="tutor-slide-hd"><span class="tutor-slide-badge">Tutor · ${ci + 1}/${cues.length}</span><button class="xpl-x" id="closeTutorCard" aria-label="Close">×</button></div><p class="tutor-slide-text">${esc(cue.t)}</p>`;
+    const cb = card.querySelector('#closeTutorCard');
+    if (cb) cb.onclick = () => { audioEl.pause(); STATE.audioPlaying = false; clearTutorCard(); updateAudioUI(); };
+  }
+}
+
 audioEl.addEventListener('timeupdate', () => {
   STATE.audioTime = audioEl.currentTime;
   STATE.audioDur = audioEl.duration || 0;
   updateAudioUI();
+  syncTutorCue();
 });
 audioEl.addEventListener('loadedmetadata', () => {
   STATE.audioDur = audioEl.duration || 0;
@@ -338,6 +428,7 @@ audioEl.addEventListener('loadedmetadata', () => {
 });
 audioEl.addEventListener('ended', () => {
   STATE.audioPlaying = false;
+  clearTutorCard();
   updateAudioUI();
 });
 
@@ -797,10 +888,12 @@ function bindEvents() {
     e.stopPropagation();
     showExplain('Glossary', el.textContent.trim(), `<p>${esc(el.dataset.d)}</p>`);
   }));
-  $$('[data-x]').forEach(el => el.addEventListener('click', () => {
+  $$('[data-x]').forEach(el => el.addEventListener('click', (e) => {
+    e.stopPropagation();
     const lesson = STATE.lessonsCache[STATE.lessonId];
     const ex = lesson?.explain?.[el.dataset.x];
-    if (ex) showExplain('Tutor explains', el.textContent.trim().slice(0, 60) + '…', typeof ex === 'string' ? `<p>${esc(ex)}</p>` : (ex.html || `<p>${esc(ex.p || ex.t || '')}</p>`));
+    if (!ex) return;
+    openExplainPop(el, ex, 'e');
   }));
   $$('[data-btab]').forEach(b => b.addEventListener('click', () => {
     const parts = b.dataset.btab.split(':');
@@ -924,6 +1017,8 @@ function bindEvents() {
 }
 
 function render() {
+  clearExplainPop();
+  if (STATE.screen !== 'reader') clearTutorCard();
   const el = $('#screen');
   if (STATE.screen === 'home') el.innerHTML = renderHome();
   else if (STATE.screen === 'library') el.innerHTML = renderLibrary();
