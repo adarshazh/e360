@@ -650,3 +650,80 @@ body.pexp .full-player {
   transition: all 0.2s ease; box-shadow: 0 8px 20px rgba(0,0,0,0.25);
 }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* Smooth native-app screen, tab, auth gate, and button transitions */
+@keyframes viewIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.screen-anim { animation: viewIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; }
+button:active { transform: scale(0.97); transition: transform 0.08s ease; }
+
+.auth-gate {
+  opacity: 1;
+  transition: opacity 0.26s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.auth-gate.hidden {
+  display: flex !important;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(14px) scale(0.98);
+}
+
+/* Larger draggable seek slider touch target */
+.fp-bar-hit {
+  padding: 10px 2px;
+  cursor: pointer;
+  touch-action: none;
+}
+.fp-bar-hit .fp-bar {
+  position: relative;
+  height: 5px;
+  margin: 0;
+  overflow: visible;
+}
+.fp-thumb {
+  position: absolute;
+  top: 50%;
+  left: 0%;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--brand);
+  border: 2px solid #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.fp-bar-hit.dragging .fp-thumb { transform: translate(-50%, -50%) scale(1.22); }
+.fp-ctrls { justify-content: space-around !important; }
+
+/* Balance scale interactive */
+.bal-svg { width: 100%; height: auto; display: block; margin: 4px 0; }
+.bal-beam { transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1); transform-origin: 180px 84px; }
+.bal-slider-row { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+.bal-slider-row > div { display: flex; justify-content: space-between; font-weight: 600; }
+.bal-slider-row input[type="range"] { width: 100%; accent-color: var(--brand); }
+
+/* Cost calculator */
+.calc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.calc-out {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+  padding: 10px; border-radius: 12px; background: var(--note); border: 1px solid var(--rule);
+}
+.calc-out b { display: block; font-size: 16px; font-variant-numeric: tabular-nums; color: var(--acc); }
+.calc-out span { font-size: 11px; color: var(--mute); }
+
+/* Hotspot interactive pins */
+.hs-wrap { position: relative; border-radius: 12px; overflow: hidden; border: 1px solid var(--rule); background: var(--tint); }
+.hs-wrap svg { width: 100%; height: auto; display: block; }
+.hs-pin {
+  position: absolute; transform: translate(-50%, -50%);
+  width: 28px; height: 28px; border-radius: 999px;
+  border: 2px solid #fff; background: var(--brand); color: #fff;
+  font-size: 12px; font-weight: 800; display: grid; place-items: center;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+}
+.hs-pin.ok { background: var(--ok); }
+.hs-pin.bad { background: var(--bad); }
+.hs-pin.active { transform: translate(-50%, -50%) scale(1.2); box-shadow: 0 0 0 4px rgba(25,52,207,0.28); }

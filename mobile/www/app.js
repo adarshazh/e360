@@ -333,6 +333,7 @@ function clearExplainPop() {
   STATE.activeExplainEl = null;
   STATE.activeExplainKey = null;
   STATE.activeExplainRange = null;
+  STATE.activeExplainTxt = null;
 }
 
 function placeSpeechBubble(wrap, range, fallbackEl) {
@@ -367,10 +368,15 @@ const EX_ICONS = {
 };
 
 function openExplainPop(el, hit, pre, mode = 'e') {
+  if ($('.xw') && STATE.activeExplainTxt && STATE.activeExplainTxt === hit.txt) {
+    clearExplainPop();
+    return;
+  }
   clearExplainPop();
   STATE.activeExplainEl = el;
   STATE.activeExplainKey = el.closest('[data-x]')?.dataset.x || null;
   STATE.activeExplainRange = hit.range;
+  STATE.activeExplainTxt = hit.txt;
 
   if (hit.range && window.Highlight && window.CSS?.highlights) {
     try { CSS.highlights.set('sent', new Highlight(hit.range)); } catch { el.classList.add('para-on'); }
@@ -682,7 +688,7 @@ function startTutorCueTick(run) {
   AU.raf = requestAnimationFrame(tick);
 }
 
-async function playPage(pgIdx, startIdx = 0, autoExpand = false) {
+async function playPage(pgIdx, startIdx = 0, autoExpand = false, overrideSec = null) {
   const lesson = STATE.lessonsCache[STATE.lessonId];
   if (!lesson) return;
   if (pgIdx !== STATE.pageIdx) {
@@ -706,16 +712,25 @@ async function playPage(pgIdx, startIdx = 0, autoExpand = false) {
   AU.items = buildTutorItems(lesson, pgIdx);
   AU.state = 'playing';
   document.body.classList.add('playing');
-  // Collapse cleanly into center Tutor Orb right away (just like user asked!)
   setPlayerExpanded(autoExpand);
 
   const url = `${REMOTE_ORIGIN}/${track.f}`;
-  const startAt = (track.c && track.c[startIdx]) || 0;
+  const startAt = overrideSec != null ? overrideSec : ((track.c && track.c[startIdx]) || 0);
+  const applySeek = () => {
+    if (run !== AU.run) return;
+    if (startAt > 0.05) {
+      try { audioEl.currentTime = startAt; } catch {}
+    }
+    audioEl.playbackRate = STATE.set.rate || 1;
+  };
   const go = () => {
     if (run !== AU.run) return;
-    try { audioEl.currentTime = startAt; } catch {}
-    audioEl.playbackRate = STATE.set.rate || 1;
+    applySeek();
     audioEl.play().then(() => {
+      // Double-check seek after play starts (some Android WebViews reset to 0 on first play)
+      if (startAt > 0.05 && Math.abs((audioEl.currentTime || 0) - startAt) > 1.2) {
+        try { audioEl.currentTime = startAt; } catch {}
+      }
       updateOrbUI();
       startTutorCueTick(run);
     }).catch(() => {
@@ -760,6 +775,7 @@ function explainHere(key) {
 }
 
 function updateAudioTimes() {
+  if (AU.scrubbing) return;
   const lesson = STATE.lessonsCache[STATE.lessonId];
   const list = lesson && getRecList(lesson);
   if (list && list.every(x => x && x.d)) {
@@ -768,6 +784,8 @@ function updateAudioTimes() {
     const frac = Math.min(1, done / Math.max(1, tot));
     const rem = `-${fmtTime((tot - done) / (STATE.set.rate || 1))}`;
     $('#seekFill').style.width = `${(frac * 100).toFixed(2)}%`;
+    const thumb = $('#seekThumb');
+    if (thumb) thumb.style.left = `${(frac * 100).toFixed(2)}%`;
     $('#auElapsed').textContent = fmtTime(done);
     $('#auRemain').textContent = rem;
     $('#orbBar').style.strokeDashoffset = (100 - frac * 100).toFixed(2);
@@ -790,19 +808,18 @@ function updateOrbUI() {
   $('#auPlayIcon').innerHTML = playing ? '<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>' : '<path d="M8 5v14l11-7z"/>';
   $('#speedBtn').textContent = `${STATE.set.rate || 1}×`;
   $('#auSlidesBtn').classList.toggle('on', !!STATE.set.slides);
-  $('#auPauseExBtn').classList.toggle('on', !!STATE.set.pauseEx);
 
   const curItem = AU.items[AU.idx];
   const lesson = STATE.lessonsCache[STATE.lessonId];
   const prefix = curItem?.mode === 'read' ? 'Reading · ' : curItem?.mode === 'explain' ? 'Explaining · ' : '';
   $('#auTitle').textContent = lesson ? `${prefix}${lesson.topic} ${lesson.topicTitle}` : 'Tutor';
   $('#auPage').textContent = `${AU.page + 1}/${STATE.pages.length || 1}`;
-  const turnText = AU.state === 'turn' ? 'Your turn — try the exercise, then tap ▶ to continue.' : '';
+  const turnText = AU.state === 'turn' ? 'Exercise complete? Tap ▶ to continue to the next page.' : '';
   $('#auTurn').textContent = turnText;
   $('#auTurn').classList.toggle('hidden', !turnText);
   const tip = $('#orbTip');
   if (AU.on && AU.state === 'turn' && !AU.exp) {
-    tip.textContent = 'Your turn · tap when done ▶';
+    tip.textContent = 'Done? Next page ▶';
     tip.classList.remove('hidden');
   } else {
     tip.classList.add('hidden');
@@ -907,7 +924,7 @@ function updateChrome() {
     $('#nextPgBtn').textContent = STATE.pageIdx >= STATE.pages.length - 1 ? '✓' : '›';
   } else {
     $('#headerTitle').textContent = 'Exxplainer 360';
-    $('#headerSub').textContent = 'Health and safety, explained';
+    $('#headerSub').textContent = 'Interactive learning platform';
     $('#readingBar').style.width = '0%';
   }
 
@@ -1071,6 +1088,122 @@ function renderBlock(b, k, lesson) {
     return `<div class="ex-card"><div class="ex-kicker">${esc(b.h || 'Sort exercise')}</div><div style="font-size:12.5px;color:var(--mute)">${b.intro || 'Tap an item, then tap the matching bucket.'}</div>
       <div style="display:flex;flex-wrap:wrap;gap:6px">${unplaced.map(x => `<button class="sort-chip ${STATE.dndPick === `${k}:${x.idx}` ? 'sel' : ''}" data-dpick="${k}:${x.idx}">${esc(x.it.t || x.it[0] || x.it)}</button>`).join('') || '<span class="pill ok">All placed!</span>'}</div>
       <div class="sort-bins">${cats.slice(0, 2).map((c, ci) => `<div class="sort-bin ${STATE.dndPick ? 'ready' : ''}" data-dbin="${k}:${ci}"><b style="font-size:11.5px;color:var(--acc)">${esc(c.l || c)}</b>${items.map((it, idx) => placed[idx] === ci ? `<span class="sort-chip">${esc(it.t || it[0] || it)}</span>` : '').join('')}</div>`).join('')}</div></div>`;
+  }
+  if (b.type === 'balance') {
+    const key = `${lesson.id}:${k}`;
+    STATE.balState = STATE.balState || {};
+    const st = (STATE.balState[key] = STATE.balState[key] || { risk: b.presets?.[0]?.risk ?? 7, cost: b.presets?.[0]?.cost ?? 3, note: b.presets?.[0]?.note || '' });
+    const tilt = Math.max(-14, Math.min(14, (st.cost - st.risk) * 2.5));
+    const ratio = st.cost - st.risk;
+    const verdict = ratio >= 4
+      ? { cls: 'bad', txt: 'Grossly disproportionate — the cost clearly outweighs the risk.' }
+      : ratio >= 1
+        ? { cls: '', txt: 'Borderline — document your judgement carefully.' }
+        : { cls: 'ok', txt: 'Required — the risk justifies the cost, time, and effort.' };
+    return `<div class="ex-card">
+      <div class="ex-kicker">${esc(b.h || 'Balance scale')}</div>
+      <div style="font-size:12.5px;color:var(--mute)">${b.intro || ''}</div>
+      <div class="tab-strip">${(b.presets || []).map((p, i) => `<button class="tab-chip" data-balp="${key}:${i}">${esc(p.label)}</button>`).join('')}</div>
+      <svg class="bal-svg" viewBox="0 0 360 155" aria-label="Risk vs cost balance scale">
+        <polygon points="164,142 196,142 180,86" fill="var(--mute)" opacity="0.55"/>
+        <g class="bal-beam" style="transform:rotate(${tilt}deg)">
+          <rect x="46" y="79" width="268" height="10" rx="5" fill="var(--ink)"/>
+          <circle cx="72" cy="60" r="${12 + st.risk * 1.4}" fill="var(--bad)" opacity="0.88"/>
+          <text x="72" y="64" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">Risk</text>
+          <circle cx="288" cy="60" r="${12 + st.cost * 1.4}" fill="var(--acc)" opacity="0.88"/>
+          <text x="288" y="64" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">Cost</text>
+        </g>
+        <circle cx="180" cy="84" r="7" fill="var(--page)" stroke="var(--ink)" stroke-width="3"/>
+      </svg>
+      <label class="bal-slider-row"><div><span>Risk severity</span><span>${st.risk}/10</span></div><input type="range" min="1" max="10" value="${st.risk}" data-balr="${key}:risk" /></label>
+      <label class="bal-slider-row"><div><span>Cost, time &amp; trouble</span><span>${st.cost}/10</span></div><input type="range" min="1" max="10" value="${st.cost}" data-balr="${key}:cost" /></label>
+      <div class="ex-fb ${verdict.cls}"><b>${verdict.txt}</b>${st.note ? `<div style="margin-top:4px">${esc(st.note)}</div>` : ''}</div>
+    </div>`;
+  }
+  if (b.type === 'costcalc') {
+    const key = `${lesson.id}:${k}`;
+    STATE.calcState = STATE.calcState || {};
+    const defV = b.presets?.[0]?.v || {};
+    const v = (STATE.calcState[key] = STATE.calcState[key] || { ...defV });
+    const days = +v.days || 0, insured = (+v.comp || 0) + (+v.dmg || 0);
+    const uninsured = days * ((+v.wage || 0) + (+v.cover || 0) + (+v.prod || 0)) + (+v.hrs || 0) * (+v.rate || 0) + (+v.ex || 0) + (+v.fine || 0) + (+v.prem || 0);
+    return `<div class="ex-card">
+      <div class="ex-kicker">${esc(b.h || 'Cost calculator')}</div>
+      <div style="font-size:12.5px;color:var(--mute)">${b.intro || ''}</div>
+      <div class="tab-strip">${(b.presets || []).map((p, i) => `<button class="tab-chip" data-calcp="${key}:${i}">${esc(p.label)}</button>`).join('')}</div>
+      <div class="calc-grid">
+        ${(b.fields || []).map(f => `<label class="field-lbl" style="font-size:11px">${esc(f.label)}<input class="field-input" style="padding:7px 9px;font-size:13px" type="number" inputmode="decimal" value="${+v[f.id] || 0}" data-calcf="${key}:${f.id}" /></label>`).join('')}
+      </div>
+      <div class="calc-out">
+        <div><b style="color:var(--bad)">£${Math.round(uninsured).toLocaleString()}</b><span>Hidden / uninsured cost</span></div>
+        <div><b>£${Math.round(insured).toLocaleString()}</b><span>Insured claim cost</span></div>
+      </div>
+    </div>`;
+  }
+  if (b.type === 'hotspot') {
+    const key = `${lesson.id}:${k}`;
+    STATE.hsState = STATE.hsState || {};
+    const st = (STATE.hsState[key] = STATE.hsState[key] || { sel: 0, ans: {} });
+    const spots = b.spots || [];
+    const curS = spots[st.sel] || spots[0];
+    const picked = st.ans[st.sel];
+    return `<div class="ex-card">
+      <div class="ex-kicker">${esc(b.h || 'Interactive diagram')}</div>
+      <div style="font-size:12.5px;color:var(--mute)">${b.intro || ''}</div>
+      <div class="hs-wrap">
+        ${b.svg || ''}
+        ${spots.map((s, i) => {
+          const a = st.ans[i];
+          const cls = a == null ? '' : (a === s.a ? 'ok' : 'bad');
+          return `<button class="hs-pin ${cls} ${i === st.sel ? 'active' : ''}" style="left:${s.x}%;top:${s.y}%" data-hs="${key}:${i}">${i + 1}</button>`;
+        }).join('')}
+      </div>
+      ${curS ? `<div class="aside-box" style="margin:0"><div class="aside-lbl">Point ${st.sel + 1} · ${esc(curS.h)}</div><div style="font-size:13px">${esc(curS.rule)}</div></div>
+      <div class="stack" style="gap:6px">${(b.cats || []).map((c, ci) => `<button class="ex-opt ${picked == null ? '' : (ci === curS.a ? 'ok' : (ci === picked ? 'bad' : ''))}" data-hsa="${key}:${st.sel}:${ci}">${esc(c)}</button>`).join('')}</div>
+      ${picked != null ? `<div class="ex-fb ${picked === curS.a ? 'ok' : 'bad'}">${esc(curS.why || '')}</div>` : ''}` : ''}
+    </div>`;
+  }
+  if (b.type === 'scenario') {
+    const key = `${lesson.id}:${k}`;
+    STATE.scnState = STATE.scnState || {};
+    const st = (STATE.scnState[key] = STATE.scnState[key] || { picks: {} });
+    const steps = b.steps || [];
+    const allDone = steps.every((_, i) => st.picks[i] != null);
+    return `<div class="ex-card">
+      <div class="ex-kicker">${esc(b.h || 'Scenario')}</div>
+      <div style="font-size:12.5px;color:var(--mute)">${b.intro || ''}</div>
+      ${steps.map((s, si) => {
+        const pk = st.picks[si];
+        return `<div style="padding-top:8px;border-top:1px solid var(--rule)" class="stack">
+          <div style="font-size:13px;font-weight:700">Step ${si + 1}: ${esc(s.q)}</div>
+          ${(s.opts || []).map((o, oi) => `<button class="ex-opt ${pk == null ? '' : (oi === pk ? (o.good ? 'ok' : 'bad') : '')}" data-scn="${key}:${si}:${oi}">${esc(o.t)}</button>`).join('')}
+          ${pk != null ? `<div class="ex-fb ${s.opts[pk]?.good ? 'ok' : 'bad'}">${esc(s.opts[pk]?.out || '')}</div>` : ''}
+        </div>`;
+      }).join('')}
+      ${allDone && b.debrief ? `<div class="aside-box"><div class="aside-lbl">Debrief</div>${b.debrief}</div>` : ''}
+    </div>`;
+  }
+  if (b.type === 'examq') {
+    const key = `${lesson.id}:${k}`;
+    const draft = readJSON(`e360eq-${key}`, '');
+    const open = !!STATE.thinkOpen[key];
+    return `<div class="ex-card">
+      <div class="ex-kicker">${esc(b.h || 'Study question')}${b.marks ? ` · ${b.marks} marks` : ''}${b.time ? ` · ${esc(b.time)}` : ''}</div>
+      <div style="font-size:14px;font-weight:700;line-height:1.45">${esc(b.q || '')}</div>
+      ${b.guide ? `<div class="aside-box" style="margin:0;font-size:12.5px">${esc(b.guide)}</div>` : ''}
+      <textarea class="textarea-box" rows="5" placeholder="Draft your answer here (saved automatically)…" data-eqdraft="${key}">${esc(draft)}</textarea>
+      <button class="btn-secondary" data-think="${key}">${open ? 'Hide marking points & model answer' : 'Show marking points & model answer'}</button>
+      ${open ? `<div class="ex-fb ok">${Array.isArray(b.points) ? `<b>Marking points:</b><ul style="margin:6px 0 8px;padding-left:18px">${b.points.map(p => `<li style="margin-bottom:4px">${esc(p)}</li>`).join('')}</ul>` : ''}${b.model ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--rule);color:var(--ink)"><b>Model answer:</b>${b.model}</div>` : ''}</div>` : ''}
+    </div>`;
+  }
+  if (b.type === 'reflect') {
+    const key = `${lesson.id}:${k}`;
+    const val = readJSON(`e360rf-${key}`, '');
+    return `<div class="ex-card">
+      <div class="ex-kicker">${esc(b.h || 'Reflect')}</div>
+      <div style="font-size:13px;line-height:1.5">${esc(b.prompt || '')}</div>
+      <textarea class="textarea-box" rows="4" placeholder="${esc(b.placeholder || 'Write your notes here…')}" data-rfdraft="${key}">${esc(val)}</textarea>
+    </div>`;
   }
   if (b.type === 'summary') return `<div class="summary-box">${b.html || ''}</div>`;
   if (b.type === 'terms') return `<div class="ex-card"><div class="ex-kicker">Key terms</div>${(b.items || []).map(([t, d]) => `<div class="term-row"><b>${esc(t)}</b><span>${esc(d)}</span></div>`).join('')}</div>`;
@@ -1320,6 +1453,67 @@ function bindEvents() {
     STATE.dndPick = null;
     render();
   }));
+  // Balance scale
+  $$('[data-balp]').forEach(b => b.addEventListener('click', () => {
+    const parts = b.dataset.balp.split(':'), pi = Number(parts.pop()), key = parts.join(':');
+    const bk = Number(key.split(':')[1]);
+    const p = STATE.lessonsCache[STATE.lessonId]?.blocks?.[bk]?.presets?.[pi];
+    if (!p) return;
+    STATE.balState[key] = { risk: p.risk, cost: p.cost, note: p.note || '' };
+    render();
+  }));
+  $$('[data-balr]').forEach(inp => inp.addEventListener('input', () => {
+    const parts = inp.dataset.balr.split(':'), field = parts.pop(), key = parts.join(':');
+    STATE.balState = STATE.balState || {};
+    STATE.balState[key] = STATE.balState[key] || { risk: 5, cost: 5, note: '' };
+    STATE.balState[key][field] = Number(inp.value);
+    STATE.balState[key].note = '';
+    const keepScroll = $('#screen').scrollTop;
+    render();
+    $('#screen').scrollTop = keepScroll;
+  }));
+  // Cost calculator
+  $$('[data-calcp]').forEach(b => b.addEventListener('click', () => {
+    const parts = b.dataset.calcp.split(':'), pi = Number(parts.pop()), key = parts.join(':');
+    const bk = Number(key.split(':')[1]);
+    const p = STATE.lessonsCache[STATE.lessonId]?.blocks?.[bk]?.presets?.[pi];
+    if (!p) return;
+    STATE.calcState[key] = { ...p.v };
+    render();
+  }));
+  $$('[data-calcf]').forEach(inp => inp.addEventListener('change', () => {
+    const parts = inp.dataset.calcf.split(':'), fid = parts.pop(), key = parts.join(':');
+    STATE.calcState[key][fid] = Math.max(0, Number(inp.value) || 0);
+    const keepScroll = $('#screen').scrollTop;
+    render();
+    $('#screen').scrollTop = keepScroll;
+  }));
+  // Hotspot
+  $$('[data-hs]').forEach(b => b.addEventListener('click', () => {
+    const parts = b.dataset.hs.split(':'), si = Number(parts.pop()), key = parts.join(':');
+    STATE.hsState[key].sel = si;
+    const keepScroll = $('#screen').scrollTop;
+    render();
+    $('#screen').scrollTop = keepScroll;
+  }));
+  $$('[data-hsa]').forEach(b => b.addEventListener('click', () => {
+    const parts = b.dataset.hsa.split(':'), ci = Number(parts.pop()), si = Number(parts.pop()), key = parts.join(':');
+    STATE.hsState[key].ans[si] = ci;
+    const keepScroll = $('#screen').scrollTop;
+    render();
+    $('#screen').scrollTop = keepScroll;
+  }));
+  // Scenario
+  $$('[data-scn]').forEach(b => b.addEventListener('click', () => {
+    const parts = b.dataset.scn.split(':'), oi = Number(parts.pop()), si = Number(parts.pop()), key = parts.join(':');
+    STATE.scnState[key].picks[si] = oi;
+    const keepScroll = $('#screen').scrollTop;
+    render();
+    $('#screen').scrollTop = keepScroll;
+  }));
+  // Study question & reflection drafts
+  $$('[data-eqdraft]').forEach(t => t.addEventListener('input', () => writeJSON(`e360eq-${t.dataset.eqdraft}`, t.value)));
+  $$('[data-rfdraft]').forEach(t => t.addEventListener('input', () => writeJSON(`e360rf-${t.dataset.rfdraft}`, t.value)));
 
   $('#finishChapterBtn')?.addEventListener('click', () => {
     if (STATE.done[STATE.lessonId]) ensureCards().then(() => { STATE.screen = 'review'; render(); });
@@ -1402,16 +1596,27 @@ function bindEvents() {
   $('#openSettingsProfileBtn')?.addEventListener('click', () => openSheet('settingsSheet'));
 }
 
-function render() {
+function render(keepScroll = false) {
   clearExplainPop();
   const el = $('#screen');
+  const prevTop = keepScroll ? el.scrollTop : 0;
   if (STATE.screen === 'home') el.innerHTML = renderHome();
   else if (STATE.screen === 'library') el.innerHTML = renderLibrary();
   else if (STATE.screen === 'reader') el.innerHTML = renderReader();
   else if (STATE.screen === 'review') el.innerHTML = renderReview();
   else if (STATE.screen === 'exam') el.innerHTML = renderExam();
   else if (STATE.screen === 'profile') el.innerHTML = renderProfile();
-  el.scrollTop = 0;
+  if (!keepScroll) {
+    el.scrollTop = 0;
+    const first = el.firstElementChild;
+    if (first) {
+      first.classList.remove('screen-anim');
+      void first.offsetWidth;
+      first.classList.add('screen-anim');
+    }
+  } else {
+    el.scrollTop = prevTop;
+  }
   bindEvents();
   updateChrome();
 }
@@ -1455,17 +1660,42 @@ $('#nextPgBtn').addEventListener('click', () => {
 /* Center Tutor Orb & Full Player controls */
 $('#tutorOrb').addEventListener('click', () => {
   if (!AU.on) playPage(STATE.pageIdx, 0, false);
-  else setPlayerExpanded(!AU.exp);
+  else if (AU.state === 'turn' && !AU.exp) {
+    if (AU.page < STATE.pages.length - 1) playPage(AU.page + 1, 0, false);
+    else stopTutor();
+  } else setPlayerExpanded(!AU.exp);
 });
 $('#orbTip').addEventListener('click', () => {
   if (AU.page < STATE.pages.length - 1) playPage(AU.page + 1, 0, false);
   else stopTutor();
 });
+// Closing/collapsing player keeps the lesson playing smoothly!
 $('#auMinBtn').addEventListener('click', () => setPlayerExpanded(false));
-$('#auStopBtn').addEventListener('click', stopTutor);
-$('#auPlayBtn').addEventListener('click', () => { if (AU.state === 'playing') pauseTutor(); else playPage(AU.page, AU.idx, true); armAutoCollapse(); });
-$('#auPrevBtn').addEventListener('click', () => { playPage(AU.page, Math.max(0, AU.idx - 1), true); armAutoCollapse(); });
-$('#auNextBtn').addEventListener('click', () => { playPage(AU.page, Math.min(AU.items.length - 1, AU.idx + 1), true); armAutoCollapse(); });
+$('#auStopBtn').addEventListener('click', () => setPlayerExpanded(false));
+$('#auPlayBtn').addEventListener('click', () => {
+  if (AU.state === 'playing') {
+    pauseTutor();
+  } else if (AU.state === 'turn') {
+    // After exercise finishes, Play advances straight to the next page!
+    if (AU.page < STATE.pages.length - 1) playPage(AU.page + 1, 0, false);
+    else stopTutor();
+  } else {
+    playPage(AU.page, AU.idx, true);
+  }
+  armAutoCollapse();
+});
+$('#auPrevBtn').addEventListener('click', () => {
+  if (AU.idx > 0) playPage(AU.page, AU.idx - 1, true);
+  else if (AU.page > 0) playPage(AU.page - 1, 0, true);
+  else playPage(0, 0, true);
+  armAutoCollapse();
+});
+$('#auNextBtn').addEventListener('click', () => {
+  if (AU.idx < AU.items.length - 1) playPage(AU.page, AU.idx + 1, true);
+  else if (AU.page < STATE.pages.length - 1) playPage(AU.page + 1, 0, true);
+  else stopTutor();
+  armAutoCollapse();
+});
 $('#speedBtn').addEventListener('click', () => {
   STATE.set.rate = SPEEDS[(SPEEDS.indexOf(STATE.set.rate || 1) + 1) % SPEEDS.length];
   audioEl.playbackRate = STATE.set.rate;
@@ -1476,19 +1706,57 @@ $('#auSlidesBtn').addEventListener('click', () => {
   applySettings(); if (!STATE.set.slides) hideBoard(); else if (AU.items[AU.idx]) showBoard(AU.items[AU.idx]);
   updateOrbUI(); armAutoCollapse();
 });
-$('#auPauseExBtn').addEventListener('click', () => { STATE.set.pauseEx = !STATE.set.pauseEx; applySettings(); updateOrbUI(); armAutoCollapse(); });
-$('#seekBar').addEventListener('click', (e) => {
-  const rect = e.currentTarget.getBoundingClientRect();
-  const f = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-  const lesson = STATE.lessonsCache[STATE.lessonId], list = lesson && getRecList(lesson);
-  if (list && list.every(x => x && x.d)) {
+
+/* Smooth drag/tap seek slider */
+{
+  const barHit = $('#seekBar');
+  const getFrac = (e) => {
+    const rect = barHit.getBoundingClientRect();
+    return Math.max(0, Math.min(0.999, (e.clientX - rect.left) / Math.max(1, rect.width)));
+  };
+  const previewFrac = (f) => {
+    $('#seekFill').style.width = `${(f * 100).toFixed(2)}%`;
+    const thumb = $('#seekThumb');
+    if (thumb) thumb.style.left = `${(f * 100).toFixed(2)}%`;
+    const lesson = STATE.lessonsCache[STATE.lessonId], list = lesson && getRecList(lesson);
+    if (list && list.every(x => x && x.d)) {
+      const tot = list.reduce((a, x) => a + x.d, 0);
+      $('#auElapsed').textContent = fmtTime(f * tot);
+      $('#auRemain').textContent = `-${fmtTime((tot - f * tot) / (STATE.set.rate || 1))}`;
+    }
+  };
+  const commitSeek = (f) => {
+    const lesson = STATE.lessonsCache[STATE.lessonId], list = lesson && getRecList(lesson);
+    if (!list || !list.every(x => x && x.d)) return;
     let t = f * list.reduce((a, x) => a + x.d, 0), p = 0;
     while (p < list.length - 1 && t > list[p].d) { t -= list[p].d; p++; }
     let ci = 0; const c = list[p].c || [];
     while (ci + 1 < c.length && c[ci + 1] <= t) ci++;
-    playPage(p, ci, true);
-  }
-});
+    playPage(p, ci, true, t);
+  };
+  barHit.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    AU.scrubbing = true;
+    barHit.classList.add('dragging');
+    try { barHit.setPointerCapture(e.pointerId); } catch {}
+    previewFrac(getFrac(e));
+    armAutoCollapse();
+  });
+  barHit.addEventListener('pointermove', (e) => {
+    if (!AU.scrubbing) return;
+    previewFrac(getFrac(e));
+  });
+  const endScrub = (e) => {
+    if (!AU.scrubbing) return;
+    const f = getFrac(e);
+    AU.scrubbing = false;
+    barHit.classList.remove('dragging');
+    commitSeek(f);
+    armAutoCollapse();
+  };
+  barHit.addEventListener('pointerup', endScrub);
+  barHit.addEventListener('pointercancel', () => { AU.scrubbing = false; barHit.classList.remove('dragging'); });
+}
 
 /* Settings sheet */
 $$('[data-set-theme]').forEach(b => b.addEventListener('click', () => { STATE.set.theme = b.dataset.setTheme; applySettings(); }));

@@ -19,7 +19,7 @@
         <span class="brand-mark"><img src="logo-mark.png" alt="e360" /></span>
         <div class="brand-copy">
           <div id="headerTitle" class="header-title">Exxplainer 360</div>
-          <div id="headerSub" class="header-sub">Health and safety, explained</div>
+          <div id="headerSub" class="header-sub">Interactive learning platform</div>
         </div>
       </button>
       <div class="header-actions">
@@ -90,13 +90,13 @@
       <button id="auMinBtn" class="fp-ico-sm" aria-label="Collapse to orb" title="Collapse">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
       </button>
-      <button id="auStopBtn" class="fp-ico-sm" aria-label="Stop tutor" title="Stop">
+      <button id="auStopBtn" class="fp-ico-sm" aria-label="Collapse player" title="Collapse">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
     </div>
     <div id="auTurn" class="fp-turn hidden"></div>
-    <div id="seekBar" class="fp-bar" role="slider" aria-label="Playback position">
-      <div id="seekFill" class="fp-fill"></div>
+    <div id="seekBar" class="fp-bar-hit" role="slider" aria-label="Playback position">
+      <div class="fp-bar"><div id="seekFill" class="fp-fill"></div><div id="seekThumb" class="fp-thumb"></div></div>
     </div>
     <div class="fp-times">
       <span id="auElapsed">0:00</span>
@@ -104,20 +104,17 @@
     </div>
     <div class="fp-ctrls">
       <button id="speedBtn" class="fp-spd" aria-label="Playback speed">1×</button>
-      <button id="auPrevBtn" class="fp-btn" aria-label="Previous cue">
+      <button id="auPrevBtn" class="fp-btn" aria-label="Previous">
         <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>
       </button>
       <button id="auPlayBtn" class="fp-pp" aria-label="Play or pause">
         <svg id="auPlayIcon" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
       </button>
-      <button id="auNextBtn" class="fp-btn" aria-label="Next cue">
+      <button id="auNextBtn" class="fp-btn" aria-label="Next">
         <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>
       </button>
       <button id="auSlidesBtn" class="fp-ext on" aria-label="Toggle slides" title="Show slides">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/></svg>
-      </button>
-      <button id="auPauseExBtn" class="fp-ext on" aria-label="Stop at exercises" title="Stop at exercises">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
       </button>
     </div>
   </div>
@@ -134,30 +131,30 @@
     <div class="auth-gate-inner">
       <div class="auth-hero">
         <div class="auth-logo"><img src="logo-mark.png" alt="Exxplainer 360" /></div>
-        <h1 class="serif">Health and safety,<br />explained.</h1>
-        <p>Interactive NEBOSH Diploma study books with a classroom tutor, animated slides, exercises, and exam practice.</p>
+        <h1 class="serif">Exxplainer 360</h1>
+        <p>Complex topics, simply explained. Interactive courses, audio tutor, and practice.</p>
       </div>
       <div class="auth-card">
         <div class="seg seg-2" style="margin-bottom:14px">
-          <button id="gateTabUp" class="active" type="button">Create account</button>
+          <button id="gateTabUp" class="active" type="button">Sign up</button>
           <button id="gateTabIn" type="button">Sign in</button>
         </div>
         <form id="gateForm" class="stack" style="gap:10px">
-          <label class="field-lbl" id="gateNameWrap">Your name
-            <input class="field-input" type="text" name="name" autocomplete="name" placeholder="e.g. Aarav Kulkarni" />
+          <label class="field-lbl" id="gateNameWrap">Name
+            <input class="field-input" type="text" name="name" autocomplete="name" placeholder="Your name" />
           </label>
-          <label class="field-lbl">Email address
+          <label class="field-lbl">Email
             <input class="field-input" type="email" name="em" autocomplete="email" required placeholder="you@example.com" />
           </label>
           <label class="field-lbl">Password
-            <input class="field-input" type="password" name="pw" autocomplete="new-password" minlength="8" required placeholder="Minimum 8 characters" />
+            <input class="field-input" type="password" name="pw" autocomplete="new-password" minlength="8" required placeholder="At least 8 characters" />
           </label>
           <button class="btn-primary" id="gateSubmitBtn" type="submit">Create free account</button>
           <div id="gateMsg" class="auth-msg" role="status"></div>
         </form>
         <div class="auth-links">
-          <button id="gateMagicBtn" type="button">Email me a sign-in link instead</button>
-          <button id="gateGuestBtn" type="button" class="guest-link">Browse offline as guest →</button>
+          <button id="gateMagicBtn" type="button">Send a magic sign-in link</button>
+          <button id="gateGuestBtn" type="button" class="guest-link">Continue as guest</button>
         </div>
       </div>
     </div>
