@@ -47,7 +47,28 @@ const json = (o, status = 200) =>
 
 const str = (v, max) => typeof v === 'string' && v.trim() && v.length <= max;
 
-export async function onRequestPost({ request, env }) {
+// The Android app runs on https://localhost, so its calls are cross-origin.
+const APP_ORIGINS = ['https://localhost', 'capacitor://localhost'];
+const withCors = (request, res) => {
+  const o = request.headers.get('origin');
+  res.headers.set('vary', 'origin');
+  if (APP_ORIGINS.includes(o)) res.headers.set('access-control-allow-origin', o);
+  return res;
+};
+
+export async function onRequestOptions({ request }) {
+  const res = withCors(request, new Response(null, { status: 204 }));
+  res.headers.set('access-control-allow-methods', 'POST, OPTIONS');
+  res.headers.set('access-control-allow-headers', 'authorization, content-type');
+  res.headers.set('access-control-max-age', '86400');
+  return res;
+}
+
+export async function onRequestPost(ctx) {
+  return withCors(ctx.request, await mark(ctx));
+}
+
+async function mark({ request, env }) {
   if (!env.AI) return json({ error: 'ai_off' }, 503);
 
   // 1. who is asking?

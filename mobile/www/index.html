@@ -1,69 +1,265 @@
 <!DOCTYPE html>
-<html lang="en-GB">
+<html lang="en-GB" data-theme="light" data-paper="default" data-reader-font="book" data-reader-size="md">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Exxplainer 360 · Offline</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no" />
+  <title>Exxplainer 360</title>
+  <link rel="icon" href="icon-192.png" type="image/png" />
   <meta name="theme-color" content="#1934CF" />
-  <style>
-    :root {
-      color-scheme: light dark;
-      --paper: light-dark(#fbfaf7, #16181b);
-      --card: light-dark(#ffffff, #1c1f23);
-      --ink: light-dark(#1e2328, #e7e4de);
-      --mute: light-dark(#5b636b, #a3a9ae);
-      --rule: light-dark(#e4e1da, #2f3338);
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
-      padding: 24px;
-      background: var(--paper);
-      color: var(--ink);
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    }
-    .box {
-      width: 100%;
-      max-width: 360px;
-      background: var(--card);
-      border: 1px solid var(--rule);
-      border-radius: 18px;
-      padding: 28px 24px;
-      text-align: center;
-    }
-    .mark {
-      width: 64px;
-      height: 64px;
-      margin: 0 auto 16px;
-      border-radius: 16px;
-      background: #1934CF;
-      display: grid;
-      place-items: center;
-    }
-    .mark img { width: 44px; height: auto; display: block; }
-    h1 { margin: 0 0 8px; font-size: 21px; font-family: Georgia, serif; }
-    p { margin: 0 0 20px; font-size: 14px; line-height: 1.55; color: var(--mute); }
-    button {
-      width: 100%;
-      min-height: 46px;
-      border: 0;
-      border-radius: 12px;
-      background: #1934CF;
-      color: #fff;
-      font: 600 15px system-ui, sans-serif;
-      cursor: pointer;
-    }
-  </style>
+  <link rel="stylesheet" href="app.css" />
 </head>
 <body>
-  <div class="box">
-    <div class="mark"><img src="logo-mark.png" alt="Exxplainer 360" /></div>
-    <h1>You're offline</h1>
-    <p>Exxplainer 360 couldn't reach your study books right now. Check your mobile data or Wi-Fi and try again.</p>
-    <button onclick="location.href='https://exxplainer360.pages.dev/'">Try again</button>
+  <div class="app-shell">
+    <!-- Top Header (auto-hides smoothly while scrolling in reader) -->
+    <header class="app-header" id="appHeader">
+      <button id="backBtn" class="icon-btn hidden" aria-label="Back to books">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <button id="brandBtn" class="brand-btn" aria-label="Home">
+        <span class="brand-mark"><img src="logo-mark.png" alt="e360" /></span>
+        <div class="brand-copy">
+          <div id="headerTitle" class="header-title">Exxplainer 360</div>
+          <div id="headerSub" class="header-sub">Interactive learning platform</div>
+        </div>
+      </button>
+      <div class="header-actions">
+        <button id="headerAvatarBtn" class="header-ava-btn" aria-label="Profile" title="Profile"></button>
+        <button id="openSearchBtn" class="icon-btn" aria-label="Search">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        </button>
+        <button id="openSettingsBtn" class="icon-btn" aria-label="Reading settings">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        </button>
+      </div>
+      <div class="progress-line"><div id="readingBar"></div></div>
+    </header>
+
+    <!-- Scrollable Screen Content -->
+    <main id="screen" class="screen-content"></main>
+
+    <!-- Main 5-Tab Bottom Navigation (hidden in Reader for maximum reading space) -->
+    <nav id="bottomNav" class="bottom-nav" aria-label="Main navigation">
+      <button class="nav-tab active" data-tab="home">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>
+        <span>Home</span>
+      </button>
+      <button class="nav-tab" data-tab="library">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        <span>Books</span>
+      </button>
+      <button class="nav-tab" data-tab="review">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 10h10M7 14h6"/></svg>
+        <span id="reviewBadge" class="nav-badge hidden">0</span>
+        <span>Review</span>
+      </button>
+      <button class="nav-tab" data-tab="exam">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>
+        <span>Exam</span>
+      </button>
+      <button class="nav-tab" data-tab="profile">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-3.8 4.8-5.5 8-5.5s6.5 1.7 8 5.5"/></svg>
+        <span>Profile</span>
+      </button>
+    </nav>
   </div>
+
+  <!-- Compact Floating Reader Pill Dock with Center Tutor Orb (auto-hides on scroll) -->
+  <div id="pgDock" class="pg-dock hidden" aria-label="Chapter navigation and tutor">
+    <button id="prevPgBtn" class="dk-arrow" aria-label="Previous page">‹</button>
+    <span id="pgLabel" class="dk-meta">1/24</span>
+    <button id="tutorOrb" class="tutor-orb" aria-label="Tutor audio controls">
+      <svg class="orb-ring" viewBox="0 0 64 64" aria-hidden="true">
+        <circle class="orb-track" cx="32" cy="32" r="29" />
+        <circle id="orbBar" class="orb-bar" cx="32" cy="32" r="29" pathLength="100" />
+      </svg>
+      <span id="orbIcon" class="orb-in"></span>
+    </button>
+    <span id="orbRemain" class="dk-meta">Tutor</span>
+    <button id="nextPgBtn" class="dk-arrow" aria-label="Next page">›</button>
+  </div>
+
+  <!-- Floating Tutor Orb Tip ("Your turn · tap here when done ▶") -->
+  <button id="orbTip" class="orb-tip hidden"></button>
+
+  <!-- Expandable Full Audio Player (smoothly expands from the center Tutor Orb) -->
+  <div id="fullPlayer" class="full-player" role="region" aria-label="Audio tutor player">
+    <div class="fp-top">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--acc);flex:none"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><rect x="17" y="14" width="4" height="7" rx="1.5"/></svg>
+      <b id="auTitle" class="fp-title">Tutor</b>
+      <span id="auPage" class="fp-page">1/24</span>
+      <button id="auMinBtn" class="fp-ico-sm" aria-label="Collapse to orb" title="Collapse">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+      <button id="auStopBtn" class="fp-ico-sm" aria-label="Collapse player" title="Collapse">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div id="auTurn" class="fp-turn hidden"></div>
+    <div id="seekBar" class="fp-bar-hit" role="slider" aria-label="Playback position">
+      <div class="fp-bar"><div id="seekFill" class="fp-fill"></div><div id="seekThumb" class="fp-thumb"></div></div>
+    </div>
+    <div class="fp-times">
+      <span id="auElapsed">0:00</span>
+      <span id="auRemain">-0:00</span>
+    </div>
+    <div class="fp-ctrls">
+      <button id="speedBtn" class="fp-spd" aria-label="Playback speed">1×</button>
+      <button id="auPrevBtn" class="fp-btn" aria-label="Previous">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>
+      </button>
+      <button id="auPlayBtn" class="fp-pp" aria-label="Play or pause">
+        <svg id="auPlayIcon" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+      </button>
+      <button id="auNextBtn" class="fp-btn" aria-label="Next">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>
+      </button>
+      <button id="auSlidesBtn" class="fp-ext on" aria-label="Toggle slides" title="Show slides">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Floating Classroom Slide / Pulled Diagram Board -->
+  <div id="tutorBoard" class="tutor-board hidden" role="img" aria-label="Tutor slide">
+    <div id="boardContent" class="board-content"></div>
+    <span id="boardLabel" class="board-label">Slide</span>
+    <button id="boardCloseBtn" class="board-close" aria-label="Hide slide">×</button>
+  </div>
+
+  <!-- Welcome / Sign-In / Sign-Up Gate -->
+  <div id="authGate" class="auth-gate hidden" role="dialog" aria-modal="true" aria-label="Sign in to Exxplainer 360">
+    <div class="auth-ambient" aria-hidden="true"></div>
+    <div class="auth-gate-inner">
+      <div class="auth-hero">
+        <div class="auth-logo auth-stagger" style="--st:0"><img src="logo-mark.png" alt="Exxplainer 360" /></div>
+        <h1 class="serif auth-stagger" style="--st:1">Exxplainer 360</h1>
+        <p class="auth-stagger" style="--st:2">Complex topics, simply explained.<br />Interactive courses, tutor audio &amp; practice.</p>
+      </div>
+      <div class="auth-card auth-stagger" style="--st:3">
+        <div class="seg-slide" id="gateSeg" data-pos="0" role="tablist">
+          <span class="seg-thumb" aria-hidden="true"></span>
+          <button id="gateTabUp" class="active" type="button" role="tab">Sign up</button>
+          <button id="gateTabIn" type="button" role="tab">Sign in</button>
+        </div>
+        <form id="gateForm" class="auth-form">
+          <div id="gateNameWrap" class="field-collapse">
+            <div>
+              <label class="field-lbl" style="padding-bottom:10px">Name
+                <input class="field-input" type="text" name="name" autocomplete="name" placeholder="Your name" />
+              </label>
+            </div>
+          </div>
+          <label class="field-lbl">Email
+            <input class="field-input" type="email" name="em" autocomplete="email" required placeholder="you@example.com" />
+          </label>
+          <label class="field-lbl">Password
+            <input class="field-input" type="password" name="pw" autocomplete="new-password" minlength="8" required placeholder="At least 8 characters" />
+          </label>
+          <button class="btn-primary auth-submit" id="gateSubmitBtn" type="submit">Create free account</button>
+          <div id="gateMsg" class="auth-msg" role="status"></div>
+        </form>
+        <div class="auth-links">
+          <button id="gateMagicBtn" type="button">Send a magic sign-in link</button>
+          <button id="gateGuestBtn" type="button" class="guest-link">Continue as guest →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reading & Listening Settings Bottom Sheet -->
+  <div id="settingsSheet" class="sheet-backdrop" role="dialog" aria-modal="true" aria-label="Reading settings">
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <span class="sheet-grab"></span>
+        <div class="sheet-title-row">
+          <span>Reading &amp; tutor settings</span>
+          <button data-close="settingsSheet" class="sheet-done">Done</button>
+        </div>
+      </div>
+      <div class="sheet-body">
+        <div>
+          <div class="reader-kicker" style="margin-bottom:6px">Appearance</div>
+          <div class="opt-grid-2">
+            <button class="opt-chip" data-set-theme="light">Light</button>
+            <button class="opt-chip" data-set-theme="dark">Dark</button>
+          </div>
+        </div>
+        <div>
+          <div class="reader-kicker" style="margin-bottom:6px">Paper colour</div>
+          <div class="opt-grid-4">
+            <button class="opt-chip" data-set-paper="default" style="background:#fbfaf7;color:#1e2328">Default</button>
+            <button class="opt-chip" data-set-paper="white" style="background:#ffffff;color:#1e2328">White</button>
+            <button class="opt-chip" data-set-paper="sage" style="background:#f1f4ee;color:#1e2328">Sage</button>
+            <button class="opt-chip" data-set-paper="cream" style="background:#f7f1e3;color:#1e2328">Cream</button>
+          </div>
+        </div>
+        <div class="opt-grid-2">
+          <div>
+            <div class="reader-kicker" style="margin-bottom:6px">Text size</div>
+            <div class="opt-grid-4" style="gap:4px">
+              <button class="opt-chip" data-set-size="sm">A−</button>
+              <button class="opt-chip" data-set-size="md">A</button>
+              <button class="opt-chip" data-set-size="lg">A+</button>
+              <button class="opt-chip" data-set-size="xl">A++</button>
+            </div>
+          </div>
+          <div>
+            <div class="reader-kicker" style="margin-bottom:6px">Reading font</div>
+            <div class="opt-grid-2" style="gap:6px">
+              <button class="opt-chip serif" data-set-font="book">Book</button>
+              <button class="opt-chip" data-set-font="plain">Plain</button>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="reader-kicker" style="margin-bottom:6px">Listening style</div>
+          <div class="opt-grid-2">
+            <button class="opt-chip" data-set-style="tutor">Tutor explains</button>
+            <button class="opt-chip" data-set-style="read">Read aloud</button>
+          </div>
+        </div>
+        <div class="card" style="padding:0;overflow:hidden">
+          <div class="toggle-row">
+            <div><div class="tg-t">Read the text first</div><div class="tg-s">Tutor reads each paragraph, then explains it</div></div>
+            <button class="switch" data-sw="readfirst"><span></span></button>
+          </div>
+          <div class="toggle-row">
+            <div><div class="tg-t">Show slides &amp; diagrams</div><div class="tg-s">Classroom visuals pop up while tutor speaks</div></div>
+            <button class="switch" data-sw="slides"><span></span></button>
+          </div>
+          <div class="toggle-row">
+            <div><div class="tg-t">Stop at exercises</div><div class="tg-s">Pauses so you can try each exercise</div></div>
+            <button class="switch" data-sw="pauseEx"><span></span></button>
+          </div>
+          <div class="toggle-row">
+            <div><div class="tg-t">Tap sentences to explain</div><div class="tg-s">Speech-bubble examples on every sentence</div></div>
+            <button class="switch" data-sw="explain"><span></span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Search Bottom Sheet -->
+  <div id="searchSheet" class="sheet-backdrop" role="dialog" aria-modal="true" aria-label="Search">
+    <div class="sheet-panel" style="height:82%">
+      <div class="sheet-head">
+        <span class="sheet-grab"></span>
+        <div style="width:100%;display:flex;align-items:center;gap:8px">
+          <div class="search-box" style="flex:1">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--mute)"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5" stroke-linecap="round"/></svg>
+            <input id="searchInput" type="search" placeholder="Search DI1, legislation, enforcement…" />
+          </div>
+          <button data-close="searchSheet" class="sheet-done">Close</button>
+        </div>
+      </div>
+      <div id="searchResults" class="sheet-body"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="data/lessons.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>

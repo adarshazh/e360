@@ -3,9 +3,7 @@
   "appName": "Exxplainer 360",
   "webDir": "www",
   "server": {
-    "url": "https://exxplainer360.pages.dev",
-    "cleartext": false,
-    "errorPath": "index.html",
+    "androidScheme": "https",
     "allowNavigation": [
       "exxplainer360.pages.dev",
       "*.supabase.co"
@@ -18,7 +16,7 @@
   },
   "plugins": {
     "SplashScreen": {
-      "launchShowDuration": 1200,
+      "launchShowDuration": 1000,
       "launchAutoHide": true,
       "backgroundColor": "#1934CF",
       "showSpinner": false
