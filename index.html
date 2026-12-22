@@ -1416,7 +1416,13 @@ const ENG={
    a.onended=()=>{if(my!==R.tok)return;cleanup();R.rej=null;res()};a.onerror=()=>{if(my!==R.tok)return;cleanup();R.rej=null;rej({code:'audio_error'})};
    R.rej=()=>{cleanup();rej({code:'stopped'})};
    const start=()=>{let st=C.c[startIdx]||0;if(AU.seekAt&&AU.seekAt.ctx===C)st=AU.seekAt.t;AU.seekAt=null;try{a.currentTime=st}catch(e){}a.playbackRate=SET.rate;try{a.preservesPitch=true}catch(e){}const pr=a.play();(pr&&pr.then?pr:Promise.resolve()).then(()=>{raf=requestAnimationFrame(tick)}).catch(()=>{if(my!==R.tok)return;cleanup();R.rej=null;rej({code:'play_failed'})})};
-   if(!a.src||!a.src.endsWith(C.f)){a.src=C.f;a.onloadedmetadata=()=>{a.onloadedmetadata=null;start()};a.load()}else if(a.readyState>=1)start();else a.onloadedmetadata=()=>{a.onloadedmetadata=null;start()}})},
+   /* the host sends audio only from the beginning, so to start part-way through, fetch the whole file first */
+   const from=AU.seekAt&&AU.seekAt.ctx===C?AU.seekAt.t:(C.c[startIdx]||0),F=R.files||(R.files=new Map());
+   const load=(u,full)=>{if(my!==R.tok)return;R.f=C.f;R.full=full;a.onloadedmetadata=()=>{a.onloadedmetadata=null;start()};a.src=u;a.load()};
+   if(R.f===C.f&&!a.error&&(R.full||from<=0.05)){if(a.readyState>=1)start();else a.onloadedmetadata=()=>{a.onloadedmetadata=null;start()}}
+   else if(F.has(C.f))load(F.get(C.f),true);
+   else if(from<=0.05)load(C.f,false);
+   else fetch(C.f).then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>{const u=URL.createObjectURL(b);F.set(C.f,u);if(F.size>6){const o=[...F.keys()].find(k=>k!==C.f&&k!==R.f);URL.revokeObjectURL(F.get(o));F.delete(o)}load(u,true)}).catch(()=>load(C.f,false))})},
   pause(){},resume(){},stop(){const R=ENG.rec;R.tok++;R.intr=false;if(R.a){R.self=true;R.a.pause();R.self=false}if(R.rej){const r=R.rej;R.rej=null;r()}},rate(r){if(ENG.rec.a)ENG.rec.a.playbackRate=r}},
  browser:{speak(lines,startIdx,onLine){return new Promise((res,rej)=>{const ss=speechSynthesis;ss.cancel();let i=0;const my=++ENG.browser.tok;
    const vs=ss.getVoices(),vo=vs.find(v=>v.name===SET.bvoice)||vs.find(v=>/en-GB/i.test(v.lang))||vs.find(v=>/^en/i.test(v.lang));

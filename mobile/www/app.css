@@ -171,7 +171,6 @@ body.has-board .screen-content {
 .auth-msg { font-size: 12.5px; color: var(--acc); min-height: 16px; text-align: center; }
 .auth-links { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; align-items: center; }
 .auth-links button { background: none; border: 0; font-size: 12.5px; font-weight: 600; color: var(--acc); padding: 4px 8px; }
-.auth-links .guest-link { color: var(--mute); font-weight: 500; }
 
 /* Home Hero Card (clean, professional — no raw email / sync badge clutter) */
 .hero-card {
@@ -900,3 +899,9 @@ button:active { transform: scale(0.975); }
 .case-ai span { display: block; color: var(--mute); }
 .brand-btn:disabled { opacity: 1; color: inherit; }
 body.in-reader .brand-mark { display: none; }
+
+/* Dragging sort items */
+[data-dpick], [data-dunplace] { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.sort-chip.dragging { opacity: 0.35; }
+.sort-bin.over { border-style: solid; border-color: var(--acc); background: var(--tint); }
+.drag-ghost { position: fixed; left: 0; top: 0; z-index: 999; pointer-events: none; box-shadow: 0 10px 24px rgba(0,0,0,.22); border-color: var(--acc); }

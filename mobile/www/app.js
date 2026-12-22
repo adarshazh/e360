@@ -13,6 +13,9 @@ const SB_KEY = 'sb_publishable_gv4DILSMKl9JaObZku-etw_cbeqVfM0';
 // e360set belongs to the website (different value formats); the app keeps its own settings in e360app.
 const AKEYS = ['e360done', 'e360pos', 'e360rev', 'e360days', 'e360set', 'e360case', 'e360profile', 'e360app'];
 const NATIVE = !!window.Capacitor?.isNativePlatform?.();
+const BUILD = window.E360_BUILD || 0; // written by mobile/scripts/prepare-www.sh; 0 when run from source
+const Updater = NATIVE ? window.Capacitor?.Plugins?.CapacitorUpdater : null;
+const UPD = { busy: false, queued: 0, held: null };
 const AUTH_RETURN = NATIVE ? 'dev.exxplainer360.app://login' : `${REMOTE_ORIGIN}/`;
 const SB_TOKEN = 'sb-jvyguspplasdmgwpiyri-auth-token';
 const EX = ['quiz','sort','dnd','order','cloze','hotspot','scenario','balance','costcalc','think','examq','flash','reflect','timeline','tabs'];
@@ -84,7 +87,6 @@ const STATE = {
   sbc: null,
   lastSent: '',
   gateMode: 'up',
-  guestSkipped: (() => { try { return sessionStorage.getItem('e360guest') === '1'; } catch { return false; } })(),
   activeExplainEl: null,
   activeExplainKey: null,
   activeExplainRange: null,
@@ -439,6 +441,7 @@ function openExplainPop(el, hit, pre, mode = 'e') {
   }
   clearExplainPop();
   STATE.activeExplainEl = el;
+  STATE.popScroll = $('#screen').scrollTop;
   STATE.activeExplainKey = el.closest('[data-x]')?.dataset.x || null;
   STATE.activeExplainRange = hit.range;
   STATE.activeExplainTxt = hit.txt;
@@ -491,6 +494,9 @@ function openTermPop(df, term) {
     range.selectNodeContents(df);
     if (window.Highlight && window.CSS?.highlights) CSS.highlights.set('sent', new Highlight(range));
   } catch {}
+  STATE.activeExplainEl = df;
+  STATE.activeExplainRange = range;
+  STATE.popScroll = $('#screen').scrollTop;
   const nm = (term?.t || df.textContent).trim();
   const wrap = document.createElement('div');
   wrap.className = 'xw';
@@ -762,6 +768,23 @@ function startTutorCueTick(run) {
   AU.raf = requestAnimationFrame(tick);
 }
 
+/* The website sends audio only from the beginning, so jumping into a file that is still arriving lands at the start.
+   To start part-way through, fetch the whole file first. Keeps the last few pages in memory. */
+const AUDIO_FILES = new Map();
+async function wholeAudio(url) {
+  if (AUDIO_FILES.has(url)) return AUDIO_FILES.get(url);
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('audio');
+  const src = URL.createObjectURL(await res.blob());
+  AUDIO_FILES.set(url, src);
+  if (AUDIO_FILES.size > 6) {
+    const old = [...AUDIO_FILES.keys()].find(k => k !== url && k !== AU.srcFor);
+    URL.revokeObjectURL(AUDIO_FILES.get(old));
+    AUDIO_FILES.delete(old);
+  }
+  return src;
+}
+
 async function playPage(pgIdx, startIdx = 0, autoExpand = false, overrideSec = null) {
   const lesson = STATE.lessonsCache[STATE.lessonId];
   if (!lesson) return;
@@ -813,14 +836,21 @@ async function playPage(pgIdx, startIdx = 0, autoExpand = false, overrideSec = n
       updateOrbUI();
     });
   };
-  if (audioEl.src !== url || audioEl.error) {
-    audioEl.src = url;
-    audioEl.onloadedmetadata = go;
-    audioEl.load();
-  } else if (audioEl.readyState >= 1) {
-    go();
+  const same = AU.srcFor === url && !audioEl.error;
+  if (same && (AU.srcFull || startAt <= 0.05 || Math.abs(audioEl.currentTime - startAt) < 0.05)) {
+    if (audioEl.readyState >= 1) go(); else audioEl.onloadedmetadata = go;
   } else {
-    audioEl.onloadedmetadata = go;
+    audioEl.pause();
+    const load = (src, full) => {
+      if (run !== AU.run) return;
+      AU.srcFor = url;
+      AU.srcFull = full;
+      audioEl.onloadedmetadata = go;
+      audioEl.src = src;
+      audioEl.load();
+    };
+    if (startAt <= 0.05 && !AUDIO_FILES.has(url)) load(url, false);
+    else wholeAudio(url).then(src => load(src, true)).catch(() => load(url, false));
   }
   audioEl.onerror = () => {
     if (run !== AU.run) return;
@@ -875,6 +905,7 @@ function updateAudioTimes() {
 }
 
 function updateOrbUI() {
+  holdUpdateWhilePlaying();
   const orb = $('#tutorOrb');
   const ico = $('#orbIcon');
   const playing = AU.on && AU.state === 'playing';
@@ -974,7 +1005,8 @@ async function pullProgress() {
   return sent;
 }
 function showAuthGateIfNeeded() {
-  const show = !STATE.sbUser && !STATE.guestSkipped;
+  const show = !STATE.sbUser;
+  if (show && AU.on) stopTutor();
   $('#authGate').classList.toggle('hidden', !show);
 }
 // A saved sign-in counts until Supabase says otherwise, so signed-in learners never see the gate flash (or get locked out offline).
@@ -1213,7 +1245,7 @@ function renderBlock(b, k, lesson) {
     const correctCount = items.filter((it, idx) => placed[idx] === it.b).length;
     return `<div class="ex-card">
       <div class="ex-kicker">${esc(b.h || 'Sort exercise')}</div>
-      <div style="font-size:12.5px;color:var(--mute)">${b.intro || 'Tap an item, then tap a bucket below. Tap a placed item to move it back.'}</div>
+      <div style="font-size:12.5px;color:var(--mute)">${b.intro || 'Drag each item to its box, or tap an item and then a box.'}</div>
       <div style="display:flex;flex-wrap:wrap;gap:6px">${unplaced.map(x => `<button class="sort-chip ${STATE.dndPick === `${k}:${x.idx}` ? 'sel' : ''}" data-dpick="${k}:${x.idx}">${esc(x.it.t || x.it)}</button>`).join('') || `<span class="pill ok">All ${items.length} placed — tap Check answers!</span>`}</div>
       <div class="sort-bins ${bins.length >= 3 ? 'bins-3' : ''}">
         ${bins.map((c, ci) => `<div class="sort-bin ${STATE.dndPick ? 'ready' : ''}" data-dbin="${k}:${ci}">
@@ -1600,7 +1632,7 @@ function renderProfile() {
           </label>
         </div>
         <div style="min-width:0;flex:1">
-          <div style="font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(STATE.profile.name || (user ? 'Exxplainer learner' : 'Guest learner'))}</div>
+          <div style="font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(STATE.profile.name || (user ? 'Exxplainer learner' : 'Learner'))}</div>
           <div style="font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${user ? esc(user.email) : 'Tap Sign in to sync across devices'}</div>
         </div>
       </div>
@@ -1628,8 +1660,9 @@ function renderProfile() {
       <div class="toggle-row"><div><div class="tg-t">Classroom tutor mode</div><div class="tg-s">Read text first, then explain with slides</div></div><button class="switch ${STATE.set.style !== 'read' ? 'on' : ''}" id="profileTutorSwitch"><span></span></button></div>
     </div>
 
-    <button class="btn-secondary" id="checkUpdatesBtn">Check for new chapters</button>
+    <button class="btn-secondary" id="checkUpdatesBtn">Check for updates</button>
     <button class="btn-secondary" id="openSettingsProfileBtn">Open reading &amp; tutor settings</button>
+    ${BUILD ? `<div style="text-align:center;font-size:11.5px;color:var(--mute)">App version ${BUILD}</div>` : ''}
   </div>`;
 }
 
@@ -2020,12 +2053,12 @@ function bindEvents() {
     };
     reader.readAsDataURL(file);
   });
-  $('#openGateBtn')?.addEventListener('click', () => { STATE.guestSkipped = false; showAuthGateIfNeeded(); });
+  $('#openGateBtn')?.addEventListener('click', showAuthGateIfNeeded);
   $('#syncNowBtn')?.addEventListener('click', async () => { toast(await pullProgress() ? 'Synced ✓' : 'Could not sync. Check your connection.'); });
   $('#signOutBtn')?.addEventListener('click', async () => { await pushProgress(false); await STATE.sbc?.auth.signOut(); STATE.sbUser = null; toast('Signed out'); render(); });
   $('#profileDarkSwitch')?.addEventListener('click', () => { STATE.set.theme = STATE.set.theme === 'dark' ? 'light' : 'dark'; applySettings(); render(); });
   $('#profileTutorSwitch')?.addEventListener('click', () => { STATE.set.style = STATE.set.style === 'read' ? 'tutor' : 'read'; applySettings(); render(); });
-  $('#checkUpdatesBtn')?.addEventListener('click', () => { toast('Checking for updates…'); refreshCourseManifest(true); });
+  $('#checkUpdatesBtn')?.addEventListener('click', () => { toast('Checking for updates…'); refreshCourseManifest(true); checkAppUpdate(true); });
   $('#openSettingsProfileBtn')?.addEventListener('click', () => openSheet('settingsSheet'));
 }
 
@@ -2059,7 +2092,11 @@ function render(keepScroll = false, dir = 'fade') {
 let lastScrollY = 0;
 $('#screen').addEventListener('scroll', () => {
   if (STATE.screen !== 'reader') return;
-  if ($('.xw') && !STATE.skipScrollClose) clearExplainPop();
+  if ($('.xw') && !STATE.skipScrollClose) {
+    // The page can still be settling when a sentence is tapped: follow small movements, close on a real scroll.
+    if (Math.abs($('#screen').scrollTop - STATE.popScroll) > 48) clearExplainPop();
+    else placeSpeechBubble($('.xw'), STATE.activeExplainRange, STATE.activeExplainEl);
+  }
   const y = $('#screen').scrollTop;
   const delta = y - lastScrollY;
   if (Math.abs(delta) > 8) {
@@ -2067,6 +2104,67 @@ $('#screen').addEventListener('scroll', () => {
     lastScrollY = y;
   }
 }, { passive: true });
+
+/* Drag and drop for sorting exercises. Tapping an item and then a box still works. */
+{
+  let d = null;
+  const binAt = (x, y) => document.elementsFromPoint(x, y).map(n => n.closest?.('[data-dbin]')).find(b => b && b.dataset.dbin.split(':')[0] === d.k) || null;
+  const move = () => {
+    d.ghost.style.transform = `translate(${d.x - d.dx}px, ${d.y - d.dy}px)`;
+    const b = binAt(d.x, d.y);
+    if (b !== d.bin) { d.bin?.classList.remove('over'); b?.classList.add('over'); d.bin = b; }
+  };
+  const edgeScroll = () => {
+    if (!d?.ghost) return;
+    const el = $('#screen'), r = el.getBoundingClientRect(), top = d.y - r.top, bot = r.bottom - d.y;
+    const by = top < 70 ? top - 70 : bot < 110 ? 110 - bot : 0;
+    if (by) { el.scrollTop += Math.max(-12, Math.min(12, by / 5)); move(); }
+    d.raf = requestAnimationFrame(edgeScroll);
+  };
+  const end = (drop) => {
+    if (!d) return;
+    const { chip, ghost, bin, k, i } = d;
+    cancelAnimationFrame(d.raf);
+    d = null;
+    if (!ghost) return;
+    ghost.remove();
+    bin?.classList.remove('over');
+    chip.classList.remove('dragging');
+    // A drag must not also count as a tap.
+    const eat = (e) => { e.stopPropagation(); e.preventDefault(); };
+    addEventListener('click', eat, true);
+    setTimeout(() => removeEventListener('click', eat, true), 60);
+    if (!drop) return;
+    const key = `${STATE.lessonId}:${k}`, placed = (STATE.dndPlaced[key] = STATE.dndPlaced[key] || {});
+    if (bin) placed[i] = Number(bin.dataset.dbin.split(':')[1]);
+    else delete placed[i];
+    if (STATE.dndChecked) STATE.dndChecked[key] = false;
+    STATE.dndPick = null;
+    render(true);
+  };
+  document.addEventListener('pointerdown', (e) => {
+    const chip = e.target.closest?.('[data-dpick],[data-dunplace]');
+    if (!chip || e.button > 0 || !e.isPrimary) return;
+    const [k, i] = (chip.dataset.dpick || chip.dataset.dunplace).split(':'), r = chip.getBoundingClientRect();
+    d = { chip, k, i: Number(i), x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, id: e.pointerId, bin: null };
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!d || e.pointerId !== d.id) return;
+    d.x = e.clientX; d.y = e.clientY;
+    if (!d.ghost) {
+      if (Math.hypot(d.x - d.x0, d.y - d.y0) < 8) return;
+      d.ghost = d.chip.cloneNode(true);
+      d.ghost.className = 'sort-chip drag-ghost';
+      d.ghost.style.width = `${d.chip.offsetWidth}px`;
+      d.chip.classList.add('dragging');
+      document.body.appendChild(d.ghost);
+      d.raf = requestAnimationFrame(edgeScroll);
+    }
+    move();
+  });
+  document.addEventListener('pointerup', (e) => { if (d && e.pointerId === d.id) end(true); });
+  document.addEventListener('pointercancel', (e) => { if (d && e.pointerId === d.id) end(false); });
+}
 
 /* Persistent UI Controls */
 $$('.nav-tab').forEach(b => b.addEventListener('click', () => {
@@ -2227,11 +2325,6 @@ $('#gateTabIn').addEventListener('click', () => {
   $('#gateSubmitBtn').textContent = 'Sign in';
   $('#gateMsg').textContent = '';
 });
-$('#gateGuestBtn').addEventListener('click', () => {
-  STATE.guestSkipped = true;
-  try { sessionStorage.setItem('e360guest', '1'); } catch {}
-  showAuthGateIfNeeded();
-});
 $('#gateMagicBtn').addEventListener('click', async () => {
   const em = $('#gateForm input[name=em]').value.trim();
   if (!em) { $('#gateMsg').textContent = 'Enter your email address first.'; return; }
@@ -2268,10 +2361,54 @@ ensureCards().then(() => updateChrome());
 initSupabase();
 refreshCourseManifest(false);
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') refreshCourseManifest(false);
+  if (document.visibilityState === 'visible') { refreshCourseManifest(false); checkAppUpdate(false); }
   else pushProgress(false);
 });
 setInterval(() => pushProgress(false), 15000);
+
+/* ---------- App updates: new design, features and fixes without a new install ----------
+   GitHub publishes app/version.json and a zip on the website. The app downloads a newer build in the background and
+   switches to it the next time it leaves the screen. If a build fails to start, the updater returns to the last good one. */
+async function nativeLevel() {
+  try { return Number((await window.Capacitor.Plugins.App.getInfo()).version.split('.')[1]) || 0; } catch { return 0; }
+}
+function holdUpdateWhilePlaying() {
+  // Installing reloads the app, so never do it while the tutor is talking with the screen off.
+  const hold = AU.on && AU.state === 'playing';
+  if (!UPD.queued || UPD.held === hold) return;
+  UPD.held = hold;
+  (hold ? Updater.setMultiDelay({ delayConditions: [{ kind: 'kill', value: '' }] }) : Updater.cancelDelay()).catch(() => { UPD.held = null; });
+}
+async function checkAppUpdate(manual) {
+  if (!Updater || !BUILD || UPD.busy) return;
+  UPD.busy = true;
+  try {
+    const res = await fetch(`${REMOTE_ORIGIN}/app/version.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) return;
+    const v = await res.json();
+    if (!(v.build > BUILD) || v.build === UPD.queued || readJSON('e360badbuilds', []).includes(v.build)) return;
+    if (v.native > await nativeLevel()) {
+      if (manual) toast('A new version of the app is available. Please install it to get the latest features.');
+      return;
+    }
+    const b = await Updater.download({ url: `${REMOTE_ORIGIN}/app/${v.file}`, version: String(v.build), checksum: v.sha256 });
+    await Updater.next({ id: b.id });
+    UPD.queued = v.build;
+    UPD.held = null;
+    holdUpdateWhilePlaying();
+    if (manual) toast('Update ready. It will be used next time you open the app.');
+  } catch { /* offline or interrupted: try again next time */ } finally { UPD.busy = false; }
+}
+if (Updater) {
+  const markBad = (r) => {
+    const n = Number(r?.bundle?.version);
+    if (n) writeJSON('e360badbuilds', [...new Set([...readJSON('e360badbuilds', []), n])].slice(-20));
+  };
+  Updater.addListener('updateFailed', markBad);
+  // Reaching this line means the new build started properly, so keep it.
+  Updater.notifyAppReady().then(() => Updater.getFailedUpdate?.()).then(markBad).catch(() => {}).then(() => checkAppUpdate(false));
+}
+console.log(`e360 build ${BUILD}`);
 
 /* ---------- Android: back button and sign-in links ---------- */
 function goBack() {
