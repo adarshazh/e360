@@ -40,3 +40,6 @@ Add an `if (b.type === '…')` section to `blockHTML` in `blocks.js`, its button
 
 ## Who can open what
 `canOpen(id)` in `account.js` is the only rule: guests get the first chapter, everyone signed in gets everything.
+
+## Trying changes before they go live
+Every branch pushed to GitHub gets its own Cloudflare link: `https://<branch-name>.exxplainer360.pages.dev` for the website and `/mobile/www/` after it for the app. The live site changes only when the branch is merged into `main`.

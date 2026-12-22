@@ -1,6 +1,7 @@
 /* Core: constants, saved state, small helpers and settings. See ../../STRUCTURE.md for what lives where. */
 
-const REMOTE_ORIGIN = 'https://exxplainer360.pages.dev';
+// On a Cloudflare preview link, use that preview's own chapters, so a branch can be tried before it goes live.
+const REMOTE_ORIGIN = /\.exxplainer360\.pages\.dev$/.test(location.hostname) ? location.origin : 'https://exxplainer360.pages.dev';
 const SB_URL = 'https://jvyguspplasdmgwpiyri.supabase.co';
 const SB_KEY = 'sb_publishable_gv4DILSMKl9JaObZku-etw_cbeqVfM0';
 // e360set belongs to the website (different value formats); the app keeps its own settings in e360app.
