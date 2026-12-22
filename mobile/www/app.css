@@ -942,3 +942,17 @@ body.in-reader .brand-mark { display: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* Top panel: logo in the centre on the main screens; back arrow and chapter name inside a chapter */
+body:not(.in-reader) .app-header { justify-content: flex-end; }
+body:not(.in-reader) .brand-copy { display: none; }
+body:not(.in-reader) .brand-btn {
+  position: absolute; left: 50%; bottom: 0; height: 52px; flex: none; padding: 0 10px;
+  transform: translateX(-50%);
+}
+body:not(.in-reader) .brand-btn:active { transform: translateX(-50%) scale(0.95); }
+body:not(.in-reader) .brand-mark { width: 36px; height: 36px; border-radius: 11px; }
+body:not(.in-reader) .brand-mark img { width: 25px; }
+body:not(.in-reader) .header-ava-btn { position: absolute; left: 14px; bottom: 10px; width: 32px; height: 32px; margin: 0; }
+
+.reader-body .blk p + p, .reader-body .blk p + ul, .reader-body .blk ul + p { margin-top: 0.8em; }

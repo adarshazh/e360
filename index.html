@@ -1297,13 +1297,19 @@ function openExplain(el,hit){
   if(!modes.length){box.querySelector('.xa').innerHTML='<p>No worked example for this part yet. Explanations are available for the main reading paragraphs.</p>';rp(box);return}
   showMode(box,modes[0][0]);
 }
-function explainHere(el){
+/* lesson.jump: which spoken sentence covers each written one; the recording's s: where each spoken sentence starts */
+const plainKey=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().slice(0,60);
+function spokenSpot(items,page,key,sent){const rows=cur.jump&&cur.jump[key],w=plainKey(sent);if(!rows||!w)return null;
+  const h=rows.find(r=>r[0]===w)||rows.find(r=>r[0].startsWith(w.slice(0,28))||w.startsWith(r[0].slice(0,28)));const idx=h?items.findIndex(i=>i.ti===h[1]):-1;if(idx<0)return null;
+  const V=cur.audio&&cur.audio.voices&&cur.audio.voices[vk(cur.audio)],T=V&&(SET.readfirst!==false?V.tutor:V.tutor0),C=T&&T[page];return{idx,ctx:C,t:C?(C.c[idx]||0)+((C.s&&C.s[idx]&&C.s[idx][h[2]])||0):0}}
+function explainHere(el,sent){
   const pgEl=el.closest('#text .pg');if(!pgEl||!cur.tutor)return;const page=+pgEl.dataset.pg;
   let ch=false;if(SET.style==='read'){SET.style='tutor';ch=true}if(!SET.slides){SET.slides=true;ch=true}if(ch)applySet();
   if(AU.on)stopAudio();clearSent(true);
   const items=tutorItems(page),host=el.closest('[data-x]'),key=host&&host.dataset.x;
   let idx=-1;
   if(key){idx=items.findIndex(it=>it.mode==='explain'&&it.el&&it.el.dataset&&it.el.dataset.x===key);if(idx<0)idx=items.findIndex(it=>it.el&&it.el.dataset&&it.el.dataset.x===key)}
+  const spot=key&&spokenSpot(items,page,key,sent);if(spot){if(typeof setExp==='function')setExp(false);if(spot.ctx&&spot.t)AU.seekAt={ctx:spot.ctx,t:spot.t};playFrom(page,spot.idx);return}
   if(idx<0){const blk=el.closest('[id^="b"]');idx=items.findIndex(it=>it.el&&(it.el===el||it.el.contains(el)||(blk&&blk.contains(it.el))||(el.compareDocumentPosition(it.el)&Node.DOCUMENT_POSITION_FOLLOWING)))}
   if(idx<0)idx=0;
   if(typeof setExp==='function')setExp(false);
@@ -1383,7 +1389,7 @@ function tutorItems(i){const out=[];if(!pages[i])return out;for(const k of pages
       if(sg.x&&SET.readfirst!==false){const els=[...box.querySelectorAll(`[data-x="${sg.x}"]`)];if(els.length){const r=document.createRange();r.setStartBefore(els[0]);r.setEndAfter(els[els.length-1]);out.push({txt:els.map(e=>e.textContent).join(' '),el:els[0],range:r,mode:'read',k,kind:b.type})}}
       const el=(sg.x&&box.querySelector(`[data-x="${sg.x}"]`))||box.querySelector('h2')||box;
       let range=null;if(sg.x){const els=[...box.querySelectorAll(`[data-x="${sg.x}"]`)];range=document.createRange();range.setStartBefore(els[0]);range.setEndAfter(els[els.length-1])}else if(b.type==='section')range=elRange(el);
-      out.push({txt:sg.t,el,range,mode:sg.x?'explain':'talk',ex:isEx,k,kind:b.type,s:sg.s,u:sg.u,pull:sg.pull?k:null})})}
+      out.push({txt:sg.t,el,range,mode:sg.x?'explain':'talk',ex:isEx,k,kind:b.type,s:sg.s,u:sg.u,pull:sg.pull?k:null,ti:cur.tutor.indexOf(sg)})})}
     else if(EX.includes(b.type)){out.push({txt:exLine(b,box),el:box,range:null,ex:isEx,k,kind:b.type})}}return out}
 const tutorOn=()=>SET.style!=='read'&&cur&&cur.tutor;
 function pageItems(i,gran){if(tutorOn()&&gran!=='read')return tutorItems(i);gran=gran||(AU.engine==='claude'?'para':'sent');if(gran!=='para')gran='sent';const out=[];if(!pages[i])return out;
@@ -1765,7 +1771,7 @@ document.addEventListener('click',e=>{const t=e.target;
   if(t.closest('.xgl')){clearSent(true);return}
   {const ob0=$('.xw:not(.out) .xpl');if(ob0&&ob0._term&&df0(t)===ob0._el){clearSent();return}}
   if($('.xw:not(.out)')&&!t.closest('.xw,.xbar')){const ob=$('.xw:not(.out) .xpl'),pp=t.closest('#text .blk>p, #text .blk>ul>li, #text .blk>ol>li');let same=false;if(pp&&ob){const h=sentenceAt(pp,e.clientX,e.clientY);same=!!h&&h.txt===ob._s}clearSent();if(!pp||(same&&!t.closest('dfn')))return}
-  const xm=t.closest('[data-xm]');if(xm){const box=$('.xpl');if(!box)return;if(xm.dataset.xm==='close'){clearSent();return}if(xm.dataset.xm==='tu'){explainHere(box._el);return}showMode(box,xm.dataset.xm);return}
+  const xm=t.closest('[data-xm]');if(xm){const box=$('.xpl');if(!box)return;if(xm.dataset.xm==='close'){clearSent();return}if(xm.dataset.xm==='tu'){explainHere(box._el,box._s);return}showMode(box,xm.dataset.xm);return}
   const df=t.closest('dfn');if(df){openTerm(df);return}
   const para=t.closest('#text .blk>p, #text .blk>ul>li, #text .blk>ol>li');
   if(SET.explain&&para&&!t.closest('a,button,dfn,.ex,.aside,.summary,.case')&&!(getSelection()+'').trim()){const hit=sentenceAt(para,e.clientX,e.clientY);if(hit){openExplain(para,hit);return}}

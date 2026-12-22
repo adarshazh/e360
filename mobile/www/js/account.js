@@ -17,7 +17,8 @@ function mergeBundles(a, b) {
   o.e360rev = { ...ra };
   Object.keys(rb).forEach(k => { if (!ra[k] || (rb[k].due || 0) > (ra[k].due || 0)) o.e360rev[k] = rb[k]; });
   const fa = a.e360profile || {}, fb = b.e360profile || {};
-  o.e360profile = { name: fa.name || fb.name || '', photo: fa.photo || fb.photo || '' };
+  const [newer, older] = (fb.t || 0) > (fa.t || 0) ? [fb, fa] : [fa, fb]; // the latest change wins on every phone
+  o.e360profile = newer.t ? newer : { name: newer.name || older.name || '', photo: newer.photo || older.photo || '' };
   // Case answers: newest edit of each question wins.
   const ca = a.e360case || {}, cb = b.e360case || {};
   o.e360case = {};
@@ -86,14 +87,32 @@ function askToJoin(id, want) {
 }
 // A saved sign-in counts until Supabase says otherwise, so signed-in learners never see the gate flash (or get locked out offline).
 const hasSavedSession = () => { try { return !!localStorage.getItem(SB_TOKEN); } catch { return false; } };
+// Someone else signing in on this phone starts clean; the last person's progress is already in their own account.
+function keepAccountsApart(id) {
+  let owner = null;
+  try { owner = localStorage.getItem('e360owner'); } catch {}
+  if (owner && owner !== id) {
+    try {
+      AKEYS.filter(k => k !== 'e360app').forEach(k => localStorage.removeItem(k));
+      Object.keys(localStorage).filter(k => /^e360(eq|rf)-/.test(k)).forEach(k => localStorage.removeItem(k));
+    } catch {}
+    Object.assign(STATE, { done: {}, pos: {}, rev: {}, days: [], cs: {}, profile: { name: '', photo: '' }, lastSent: '', reviewedToday: 0 });
+  }
+  try { localStorage.setItem('e360owner', id); } catch {}
+}
+function saveProfile(change) {
+  Object.assign(STATE.profile, change, { t: Date.now() });
+  writeJSON('e360profile', STATE.profile);
+}
 function setUser(user) {
   const was = STATE.sbUser?.id;
   STATE.sbUser = user || null;
   if (user && user.id !== was) {
+    keepAccountsApart(user.id);
     STATE.pulled = false;
     STATE.queue = null;
     const nm = user.user_metadata?.full_name;
-    if (nm && !STATE.profile.name) { STATE.profile.name = nm; writeJSON('e360profile', STATE.profile); }
+    if (nm && !STATE.profile.name) saveProfile({ name: nm });
     pullProgress();
   }
   if (user || !hasSavedSession()) showAuthGateIfNeeded();
