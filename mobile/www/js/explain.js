@@ -29,6 +29,7 @@ function sentenceAt(el, x, y) {
     r.selectNodeContents(el);
     return { txt, range: r };
   }
+  el = node.parentElement.closest('li') || el; // in a list, stay inside the item that was tapped
   const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   let full = '', base = 0, n;
   const nodes = [];
@@ -145,9 +146,9 @@ function openExplainPop(el, hit, pre, mode = 'e') {
     ev.stopPropagation();
     const xm = btn.dataset.xm;
     if (xm === 'tu') {
-      const key = STATE.activeExplainKey;
+      const key = STATE.activeExplainKey, sentence = STATE.activeExplainTxt;
       clearExplainPop();
-      explainHere(key);
+      explainHere(key, sentence);
     } else {
       bar.querySelectorAll('[data-xm]').forEach(b => b.classList.toggle('on', b.dataset.xm === xm));
       wrap.querySelector('.kind').textContent = EX_KIND[xm];

@@ -173,7 +173,7 @@ $('#gateForm').addEventListener('submit', async (e) => {
   if (STATE.gateMode === 'up') {
     const { data, error } = await STATE.sbc.auth.signUp({ email: em, password: pw, options: { data: nm ? { full_name: nm } : undefined, emailRedirectTo: AUTH_RETURN } });
     if (error) { $('#gateMsg').textContent = error.message; return; }
-    if (nm) { STATE.profile.name = nm; writeJSON('e360profile', STATE.profile); }
+    if (nm) saveProfile({ name: nm });
     $('#gateMsg').textContent = data?.session ? 'Account created!' : 'Check your email to confirm your account.';
     if (data?.session) { setUser(data.session.user); render(true); }
   } else {

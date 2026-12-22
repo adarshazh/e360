@@ -298,8 +298,7 @@ function bindEvents() {
   // Profile name & photo upload
   $('#saveNameBtn')?.addEventListener('click', () => {
     const val = ($('#profileNameInput')?.value || '').trim();
-    STATE.profile.name = val;
-    writeJSON('e360profile', STATE.profile);
+    saveProfile({ name: val });
     pushProgress(true);
     updateChrome();
     toast(val ? `Saved name: ${val}` : 'Name cleared');
@@ -317,8 +316,7 @@ function bindEvents() {
         const ctx = cv.getContext('2d');
         const m = Math.min(img.width, img.height);
         ctx.drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, sz, sz);
-        STATE.profile.photo = cv.toDataURL('image/jpeg', 0.82);
-        writeJSON('e360profile', STATE.profile);
+        saveProfile({ photo: cv.toDataURL('image/jpeg', 0.82) });
         pushProgress(true);
         updateChrome();
         toast('Profile photo updated ✓');

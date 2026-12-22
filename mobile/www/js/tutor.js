@@ -13,7 +13,7 @@ function buildTutorItems(lesson, pgIdx) {
         if (sg.x && readFirst) {
           items.push({ mode: 'read', k, x: sg.x, ex: false, kind: b.type });
         }
-        items.push({ mode: sg.x ? 'explain' : 'talk', k, x: sg.x || null, t: sg.t || '', s: sg.s, u: sg.u, pull: sg.pull ? k : null, ex: isEx, kind: b.type });
+        items.push({ mode: sg.x ? 'explain' : 'talk', ti: lesson.tutor.indexOf(sg), k, x: sg.x || null, t: sg.t || '', s: sg.s, u: sg.u, pull: sg.pull ? k : null, ex: isEx, kind: b.type });
       });
     } else if (EX.includes(b.type)) {
       items.push({ mode: 'ex', k, ex: isEx, kind: b.type });
@@ -245,12 +245,26 @@ async function playPage(pgIdx, startIdx = 0, autoExpand = false, overrideSec = n
   };
 }
 
-function explainHere(key) {
+/* Find where the tutor explains the sentence that was tapped. lesson.jump lists, for each paragraph, which spoken sentence
+   covers each written one; the recording's `s` holds the start of every spoken sentence. */
+const plainKey = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 60);
+function spokenSpot(lesson, items, key, sentence) {
+  const rows = lesson.jump?.[key], want = plainKey(sentence);
+  if (!rows || !want) return null;
+  const hit = rows.find(r => r[0] === want) || rows.find(r => r[0].startsWith(want.slice(0, 28)) || want.startsWith(r[0].slice(0, 28)));
+  const idx = hit ? items.findIndex(it => it.ti === hit[1]) : -1;
+  if (idx < 0) return null;
+  const track = getRecTrack(lesson, STATE.pageIdx);
+  return { idx, sec: (track?.c?.[idx] || 0) + (track?.s?.[idx]?.[hit[2]] || 0) };
+}
+function explainHere(key, sentence) {
   const lesson = STATE.lessonsCache[STATE.lessonId];
   if (!lesson) return;
   if (STATE.set.style === 'read') { STATE.set.style = 'tutor'; applySettings(); }
   if (!STATE.set.slides) { STATE.set.slides = true; applySettings(); }
   const items = buildTutorItems(lesson, STATE.pageIdx);
+  const spot = spokenSpot(lesson, items, key, sentence);
+  if (spot) { playPage(STATE.pageIdx, spot.idx, false, spot.sec || null); return; }
   let idx = items.findIndex(it => it.mode === 'explain' && it.x === key);
   if (idx < 0 && key) idx = items.findIndex(it => it.x === key);
   if (idx < 0) idx = 0;
