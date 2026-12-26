@@ -2,11 +2,17 @@
 
 This isolated `mobile/` folder packages [exxplainer360.pages.dev](https://exxplainer360.pages.dev/) as an Android app without affecting your root Cloudflare Pages deployment.
 
-## Why this setup fits your stack
-- **Instant content updates:** The app loads `https://exxplainer360.pages.dev/` over HTTPS with offline caching from `sw.js`. When you push new chapters or fixes to GitHub/Cloudflare Pages, Android users get them automatically.
-- **Same-origin backend:** Supabase Auth (email/password + magic links), progress sync, and Cloudflare Workers AI marking (`/api/mark`) all work on the same origin with zero CORS changes.
-- **Tiny APK:** Audio stays hosted on Cloudflare CDN and caches on demand via `sw.js` instead of bloating the Play Store download.
-- **Offline fallback:** `www/index.html` provides a branded retry screen if the app is opened for the first time with no connection.
+## How updates reach the app
+| Change | How it arrives |
+|---|---|
+| Chapters, audio, case studies, glossary | Live from the website, as soon as they are on `main` |
+| Design, features, fixes (`mobile/www`) | `Publish app update` runs on every merge to `main` and puts a new build in `/app`. The app downloads it and switches to it the next time it leaves the screen |
+| Android parts (permissions, icon, plugins) | Needs a new install. Raise the number in `mobile/native-level` in the same change, so older installs don't download a build they can't run |
+
+If a new build doesn't start, the app goes back to the last one that worked and skips the bad build.
+
+## Signing key
+Builds use one permanent key from two GitHub secrets: `E360_KEYSTORE_BASE64` and `E360_KEYSTORE_PASSWORD`. Back the key up: without it, updates can't install over the existing app.
 
 ## Build locally
 

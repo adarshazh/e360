@@ -12,6 +12,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -23,6 +25,22 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+
+      - name: Set the build number and signing key
+        env:
+          KEY: ${{ secrets.E360_KEYSTORE_BASE64 }}
+          PASS: ${{ secrets.E360_KEYSTORE_PASSWORD }}
+        run: |
+          BUILD=$(git rev-list --count HEAD)
+          sh scripts/prepare-www.sh "$BUILD"
+          echo "E360_BUILD=$BUILD" >> "$GITHUB_ENV"
+          if [ -n "$KEY" ]; then
+            echo "$KEY" | base64 -d > "$RUNNER_TEMP/e360.jks"
+            echo "E360_KEYSTORE=$RUNNER_TEMP/e360.jks" >> "$GITHUB_ENV"
+            echo "E360_KEYSTORE_PASSWORD=$PASS" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No signing key saved, so this build can't install over an older one."
+          fi
 
       - name: Install dependencies & sync Capacitor
         run: |

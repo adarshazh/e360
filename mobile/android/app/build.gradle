@@ -7,8 +7,8 @@ android {
         applicationId "dev.exxplainer360.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode((System.getenv("E360_BUILD") ?: "1").toInteger())
+        versionName "1.${file("../../native-level").text.trim()}.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,8 +16,23 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (System.getenv("E360_KEYSTORE")) {
+            e360 {
+                storeFile file(System.getenv("E360_KEYSTORE"))
+                storePassword System.getenv("E360_KEYSTORE_PASSWORD")
+                keyAlias "e360"
+                keyPassword System.getenv("E360_KEYSTORE_PASSWORD")
+            }
+        }
+    }
     buildTypes {
+        debug {
+            // One permanent key, so a new build installs over the old one without removing the app.
+            if (System.getenv("E360_KEYSTORE")) signingConfig signingConfigs.e360
+        }
         release {
+            if (System.getenv("E360_KEYSTORE")) signingConfig signingConfigs.e360
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

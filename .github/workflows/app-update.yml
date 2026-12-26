@@ -1,0 +1,44 @@
+name: Publish app update
+
+# Runs when the app's own files change on main. Chapters don't need this: the app reads them live from the website.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'mobile/www/**'
+      - '!mobile/www/data/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: app-update
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check the app code
+        run: |
+          for f in mobile/www/js/*.js; do node --check "$f"; done
+          node mobile/scripts/check-content.js
+      - name: Pack the update
+        run: |
+          BUILD=$(git rev-list --count HEAD)
+          sh mobile/scripts/prepare-www.sh "$BUILD"
+          rm -rf app
+          sh mobile/scripts/pack-update.sh "$BUILD" app
+          git checkout -- mobile/www
+      - name: Publish on the website
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A app
+          git commit -m "Publish app update $(node -p "require('./app/version.json').build")"
+          git pull --rebase origin main
+          git push origin HEAD:main

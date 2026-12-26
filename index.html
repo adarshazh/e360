@@ -619,7 +619,7 @@ body.hostspk.playing .reader{padding-bottom:260px!important}
 .ttx{font:600 16px/1.35 var(--sans);margin-bottom:10px}
 .tseg{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px}
 .tpk{min-height:46px;border-radius:12px;border:1px solid var(--rule);background:var(--note);color:var(--ink);font:600 14.5px var(--sans);padding:6px 8px;transition:background .2s,border-color .2s,color .2s}
-.tpk:active{transform:scale(.97)}
+@media(max-width:480px){.tpk{font-size:13.5px;padding:6px 4px}}.tpk:active{transform:scale(.97)}
 .tpk.right{background:light-dark(#dcefe2,#1f3a2a);border-color:light-dark(#2e7d4f,#4caf7a);color:var(--ink)}
 .tpk.wrong{background:light-dark(#f7dedb,#46241f);border-color:light-dark(#b3453a,#d9675b)}
 .tpk:disabled{opacity:1}
@@ -1297,13 +1297,19 @@ function openExplain(el,hit){
   if(!modes.length){box.querySelector('.xa').innerHTML='<p>No worked example for this part yet. Explanations are available for the main reading paragraphs.</p>';rp(box);return}
   showMode(box,modes[0][0]);
 }
-function explainHere(el){
+/* lesson.jump: which spoken sentence covers each written one; the recording's s: where each spoken sentence starts */
+const plainKey=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().slice(0,60);
+function spokenSpot(items,page,key,sent){const rows=cur.jump&&cur.jump[key],w=plainKey(sent);if(!rows||!w)return null;
+  const h=rows.find(r=>r[0]===w)||rows.find(r=>r[0].startsWith(w.slice(0,28))||w.startsWith(r[0].slice(0,28)));const idx=h?items.findIndex(i=>i.ti===h[1]):-1;if(idx<0)return null;
+  const V=cur.audio&&cur.audio.voices&&cur.audio.voices[vk(cur.audio)],T=V&&(SET.readfirst!==false?V.tutor:V.tutor0),C=T&&T[page];return{idx,ctx:C,t:C?(C.c[idx]||0)+((C.s&&C.s[idx]&&C.s[idx][h[2]])||0):0}}
+function explainHere(el,sent){
   const pgEl=el.closest('#text .pg');if(!pgEl||!cur.tutor)return;const page=+pgEl.dataset.pg;
   let ch=false;if(SET.style==='read'){SET.style='tutor';ch=true}if(!SET.slides){SET.slides=true;ch=true}if(ch)applySet();
   if(AU.on)stopAudio();clearSent(true);
   const items=tutorItems(page),host=el.closest('[data-x]'),key=host&&host.dataset.x;
   let idx=-1;
   if(key){idx=items.findIndex(it=>it.mode==='explain'&&it.el&&it.el.dataset&&it.el.dataset.x===key);if(idx<0)idx=items.findIndex(it=>it.el&&it.el.dataset&&it.el.dataset.x===key)}
+  const spot=key&&spokenSpot(items,page,key,sent);if(spot){if(typeof setExp==='function')setExp(false);if(spot.ctx&&spot.t)AU.seekAt={ctx:spot.ctx,t:spot.t};playFrom(page,spot.idx);return}
   if(idx<0){const blk=el.closest('[id^="b"]');idx=items.findIndex(it=>it.el&&(it.el===el||it.el.contains(el)||(blk&&blk.contains(it.el))||(el.compareDocumentPosition(it.el)&Node.DOCUMENT_POSITION_FOLLOWING)))}
   if(idx<0)idx=0;
   if(typeof setExp==='function')setExp(false);
@@ -1383,7 +1389,7 @@ function tutorItems(i){const out=[];if(!pages[i])return out;for(const k of pages
       if(sg.x&&SET.readfirst!==false){const els=[...box.querySelectorAll(`[data-x="${sg.x}"]`)];if(els.length){const r=document.createRange();r.setStartBefore(els[0]);r.setEndAfter(els[els.length-1]);out.push({txt:els.map(e=>e.textContent).join(' '),el:els[0],range:r,mode:'read',k,kind:b.type})}}
       const el=(sg.x&&box.querySelector(`[data-x="${sg.x}"]`))||box.querySelector('h2')||box;
       let range=null;if(sg.x){const els=[...box.querySelectorAll(`[data-x="${sg.x}"]`)];range=document.createRange();range.setStartBefore(els[0]);range.setEndAfter(els[els.length-1])}else if(b.type==='section')range=elRange(el);
-      out.push({txt:sg.t,el,range,mode:sg.x?'explain':'talk',ex:isEx,k,kind:b.type,s:sg.s,u:sg.u,pull:sg.pull?k:null})})}
+      out.push({txt:sg.t,el,range,mode:sg.x?'explain':'talk',ex:isEx,k,kind:b.type,s:sg.s,u:sg.u,pull:sg.pull?k:null,ti:cur.tutor.indexOf(sg)})})}
     else if(EX.includes(b.type)){out.push({txt:exLine(b,box),el:box,range:null,ex:isEx,k,kind:b.type})}}return out}
 const tutorOn=()=>SET.style!=='read'&&cur&&cur.tutor;
 function pageItems(i,gran){if(tutorOn()&&gran!=='read')return tutorItems(i);gran=gran||(AU.engine==='claude'?'para':'sent');if(gran!=='para')gran='sent';const out=[];if(!pages[i])return out;
@@ -1416,7 +1422,13 @@ const ENG={
    a.onended=()=>{if(my!==R.tok)return;cleanup();R.rej=null;res()};a.onerror=()=>{if(my!==R.tok)return;cleanup();R.rej=null;rej({code:'audio_error'})};
    R.rej=()=>{cleanup();rej({code:'stopped'})};
    const start=()=>{let st=C.c[startIdx]||0;if(AU.seekAt&&AU.seekAt.ctx===C)st=AU.seekAt.t;AU.seekAt=null;try{a.currentTime=st}catch(e){}a.playbackRate=SET.rate;try{a.preservesPitch=true}catch(e){}const pr=a.play();(pr&&pr.then?pr:Promise.resolve()).then(()=>{raf=requestAnimationFrame(tick)}).catch(()=>{if(my!==R.tok)return;cleanup();R.rej=null;rej({code:'play_failed'})})};
-   if(!a.src||!a.src.endsWith(C.f)){a.src=C.f;a.onloadedmetadata=()=>{a.onloadedmetadata=null;start()};a.load()}else if(a.readyState>=1)start();else a.onloadedmetadata=()=>{a.onloadedmetadata=null;start()}})},
+   /* the host sends audio only from the beginning, so to start part-way through, fetch the whole file first */
+   const from=AU.seekAt&&AU.seekAt.ctx===C?AU.seekAt.t:(C.c[startIdx]||0),F=R.files||(R.files=new Map());
+   const load=(u,full)=>{if(my!==R.tok)return;R.f=C.f;R.full=full;a.onloadedmetadata=()=>{a.onloadedmetadata=null;start()};a.src=u;a.load()};
+   if(R.f===C.f&&!a.error&&(R.full||from<=0.05)){if(a.readyState>=1)start();else a.onloadedmetadata=()=>{a.onloadedmetadata=null;start()}}
+   else if(F.has(C.f))load(F.get(C.f),true);
+   else if(from<=0.05)load(C.f,false);
+   else fetch(C.f).then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>{const u=URL.createObjectURL(b);F.set(C.f,u);if(F.size>6){const o=[...F.keys()].find(k=>k!==C.f&&k!==R.f);URL.revokeObjectURL(F.get(o));F.delete(o)}load(u,true)}).catch(()=>load(C.f,false))})},
   pause(){},resume(){},stop(){const R=ENG.rec;R.tok++;R.intr=false;if(R.a){R.self=true;R.a.pause();R.self=false}if(R.rej){const r=R.rej;R.rej=null;r()}},rate(r){if(ENG.rec.a)ENG.rec.a.playbackRate=r}},
  browser:{speak(lines,startIdx,onLine){return new Promise((res,rej)=>{const ss=speechSynthesis;ss.cancel();let i=0;const my=++ENG.browser.tok;
    const vs=ss.getVoices(),vo=vs.find(v=>v.name===SET.bvoice)||vs.find(v=>/en-GB/i.test(v.lang))||vs.find(v=>/^en/i.test(v.lang));
@@ -1759,7 +1771,7 @@ document.addEventListener('click',e=>{const t=e.target;
   if(t.closest('.xgl')){clearSent(true);return}
   {const ob0=$('.xw:not(.out) .xpl');if(ob0&&ob0._term&&df0(t)===ob0._el){clearSent();return}}
   if($('.xw:not(.out)')&&!t.closest('.xw,.xbar')){const ob=$('.xw:not(.out) .xpl'),pp=t.closest('#text .blk>p, #text .blk>ul>li, #text .blk>ol>li');let same=false;if(pp&&ob){const h=sentenceAt(pp,e.clientX,e.clientY);same=!!h&&h.txt===ob._s}clearSent();if(!pp||(same&&!t.closest('dfn')))return}
-  const xm=t.closest('[data-xm]');if(xm){const box=$('.xpl');if(!box)return;if(xm.dataset.xm==='close'){clearSent();return}if(xm.dataset.xm==='tu'){explainHere(box._el);return}showMode(box,xm.dataset.xm);return}
+  const xm=t.closest('[data-xm]');if(xm){const box=$('.xpl');if(!box)return;if(xm.dataset.xm==='close'){clearSent();return}if(xm.dataset.xm==='tu'){explainHere(box._el,box._s);return}showMode(box,xm.dataset.xm);return}
   const df=t.closest('dfn');if(df){openTerm(df);return}
   const para=t.closest('#text .blk>p, #text .blk>ul>li, #text .blk>ol>li');
   if(SET.explain&&para&&!t.closest('a,button,dfn,.ex,.aside,.summary,.case')&&!(getSelection()+'').trim()){const hit=sentenceAt(para,e.clientX,e.clientY);if(hit){openExplain(para,hit);return}}
