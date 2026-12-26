@@ -619,7 +619,7 @@ body.hostspk.playing .reader{padding-bottom:260px!important}
 .ttx{font:600 16px/1.35 var(--sans);margin-bottom:10px}
 .tseg{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px}
 .tpk{min-height:46px;border-radius:12px;border:1px solid var(--rule);background:var(--note);color:var(--ink);font:600 14.5px var(--sans);padding:6px 8px;transition:background .2s,border-color .2s,color .2s}
-.tpk:active{transform:scale(.97)}
+@media(max-width:480px){.tpk{font-size:13.5px;padding:6px 4px}}.tpk:active{transform:scale(.97)}
 .tpk.right{background:light-dark(#dcefe2,#1f3a2a);border-color:light-dark(#2e7d4f,#4caf7a);color:var(--ink)}
 .tpk.wrong{background:light-dark(#f7dedb,#46241f);border-color:light-dark(#b3453a,#d9675b)}
 .tpk:disabled{opacity:1}
